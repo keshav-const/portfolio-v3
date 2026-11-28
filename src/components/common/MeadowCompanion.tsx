@@ -22,23 +22,8 @@ const getReduce = () => window.matchMedia(REDUCE_QUERY).matches;
 const getReduceServer = () => true; // render nothing on the server, decide on the client
 
 type Vec = { x: number; y: number };
-type Flight = {
-  p0: Vec;
-  p1: Vec;
-  p2: Vec;
-  p3: Vec;
-  start: number;
-  dur: number;
-  seed: number;
-  calm: boolean; // idle hops and cursor drifts flap more lazily
-};
-
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const bez = (a: number, b: number, c: number, d: number, t: number) => {
-  const u = 1 - t;
-  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
-};
 const angleDiff = (a: number, b: number) => {
   let d = b - a;
   while (d > Math.PI) d -= Math.PI * 2;
@@ -150,39 +135,58 @@ export default function MeadowCompanion() {
     // start resting low on the left, clear of the bottom-right launchers
     const pos: Vec = keepIn({ x: Math.max(40, vw() * 0.08), y: vh() * 0.78 });
     let home: Vec = { ...pos };
-    let heading = -Math.PI / 2 + 0.35; // radians, 0 = facing right; starts facing up and a little right
+    const vel: Vec = { x: 0, y: 0 };
+    let target: Vec | null = null;
+    let calm = false;
+    let heading = -Math.PI / 2 + 0.35; // radians, 0 = facing right
     let roll = 0;
-    let vel: Vec = { x: 0, y: 0 };
-    let flight: Flight | null = null;
+    let alt = 0;
+    let phase = 0;
+    let hz = 0;
+    let amp = 0;
+    let wingBase = 14; // degrees; the resting animation starts from this same pose, so the hand-off is seamless
+    let seed = Math.random() * 100;
+    let clock = 0;
     let raf = 0;
     let last = 0;
-    let phase = 0;
     let idleTimer = 0;
     let driftTimer = 0;
     let lastDrift = 0;
     let lastFlightEnd = performance.now();
     let pointer: Vec | null = null;
 
-    const place = (alt: number) => {
-      root.style.transform = `translate3d(${pos.x.toFixed(1)}px, ${pos.y.toFixed(1)}px, 0)`;
-      rig.style.transform = `translate(-50%, -50%) rotate(${(heading + Math.PI / 2).toFixed(4)}rad) rotateY(${roll.toFixed(1)}deg) scale(${(1 + alt * 0.14).toFixed(3)})`;
+    // frame-rate independent smoothing: moves `a` toward `b` with a time constant of 1/rate seconds
+    const ease = (a: number, b: number, rate: number, dt: number) => a + (b - a) * (1 - Math.exp(-rate * dt));
+
+    const place = (bob = 0) => {
+      root.style.transform = `translate3d(${pos.x.toFixed(2)}px, ${(pos.y - bob).toFixed(2)}px, 0)`;
+      rig.style.transform = `translate(-50%, -50%) rotate(${(heading + Math.PI / 2).toFixed(4)}rad) rotateY(${roll.toFixed(2)}deg) scale(${(1 + alt * 0.14).toFixed(4)})`;
       shadow.style.transform = `translate(${(-50 + alt * 40).toFixed(1)}%, ${(-20 + alt * 70).toFixed(1)}%) scale(${(1 - alt * 0.35).toFixed(3)})`;
-      shadow.style.opacity = (0.5 - alt * 0.3).toFixed(2);
+      shadow.style.opacity = (0.5 - alt * 0.3).toFixed(3);
     };
 
     const rest = () => {
       wl.style.transform = '';
       wr.style.transform = '';
       rig.classList.add('mc-rest');
-      roll = 0;
-      place(0);
+      place();
+    };
+
+    // the wings' current angle, read from the resting animation, so take-off starts from the pose on screen
+    const currentWing = () => {
+      const m = getComputedStyle(wl).transform;
+      if (!m || m === 'none') return 14;
+      const v = m.match(/matrix(3d)?\(([^)]+)\)/);
+      if (!v) return 14;
+      const a = parseFloat(v[2].split(',')[0]);
+      return (Math.acos(clamp(a, -1, 1)) * 180) / Math.PI;
     };
 
     const scheduleIdle = () => {
       clearTimeout(idleTimer);
       idleTimer = window.setTimeout(
         () => {
-          if (document.hidden || flight) return scheduleIdle();
+          if (document.hidden || target) return scheduleIdle();
           const a = Math.random() * Math.PI * 2;
           const r = 22 + Math.random() * 34;
           flyTo(keepIn({ x: home.x + Math.cos(a) * r, y: home.y + Math.sin(a) * r }), { calm: true, keepHome: true });
@@ -191,106 +195,103 @@ export default function MeadowCompanion() {
       );
     };
 
-    const flyTo = (target: Vec, opts: { calm?: boolean; keepHome?: boolean } = {}) => {
-      const now = performance.now();
-      const p0 = { ...pos };
-      const dx = target.x - p0.x;
-      const dy = target.y - p0.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 6) return;
-      if (!opts.keepHome) home = { ...target };
-      const nx = -dy / dist;
-      const ny = dx / dist;
-      // bow the path to one side; carry on the current velocity so re-targeting mid-air stays smooth
-      const bow = (Math.random() < 0.5 ? -1 : 1) * dist * (0.18 + Math.random() * 0.22);
-      const speed = Math.hypot(vel.x, vel.y);
-      const p1 =
-        speed > 30
-          ? { x: p0.x + vel.x * 0.18, y: p0.y + vel.y * 0.18 }
-          : { x: p0.x + dx * 0.3 + nx * bow * 0.9, y: p0.y + dy * 0.3 + ny * bow * 0.9 - Math.min(40, dist * 0.15) };
-      const p2 = { x: p0.x + dx * 0.75 + nx * bow * 0.6, y: p0.y + dy * 0.75 + ny * bow * 0.6 - Math.min(30, dist * 0.1) };
-      const pxPerSec = opts.calm ? 160 : 430;
-      flight = {
-        p0,
-        p1,
-        p2,
-        p3: { ...target },
-        start: now,
-        dur: clamp((dist / pxPerSec) * 1000, opts.calm ? 700 : 520, 2400),
-        seed: Math.random() * 100,
-        calm: !!opts.calm,
-      };
-      rig.classList.remove('mc-rest');
+    const flyTo = (to: Vec, opts: { calm?: boolean; keepHome?: boolean } = {}) => {
+      if (Math.hypot(to.x - pos.x, to.y - pos.y) < 6) return;
+      if (!opts.keepHome) home = { ...to };
+      // re-targeting mid-air keeps the current velocity, so there is never a jolt
+      target = { ...to };
+      calm = !!opts.calm;
+      seed = Math.random() * 100;
+      if (rig.classList.contains('mc-rest')) {
+        wingBase = currentWing();
+        rig.classList.remove('mc-rest');
+      }
       clearTimeout(idleTimer);
       if (!raf && !document.hidden) {
-        last = now;
+        last = performance.now();
         raf = requestAnimationFrame(tick);
       }
     };
 
     const tick = (now: number) => {
       raf = 0;
-      const f = flight;
-      if (!f) return;
-      const dt = clamp((now - last) / 1000, 0, 0.05); // the first frame can be stamped a touch before the click
+      const dt = clamp((now - last) / 1000, 0, 1 / 30);
       last = now;
-      const lin = clamp((now - f.start) / f.dur, 0, 1);
-      const t = 0.5 - 0.5 * Math.cos(Math.PI * lin); // ease in and out
-      const secs = (now - f.start) / 1000;
+      clock += dt;
+      const maxSpeed = calm ? 150 : 440;
 
-      // flapping: fast in flight, held almost still in glides, slowing as it comes in to land
-      const glide = lin > 0.2 && lin < 0.78 ? clamp(Math.sin(secs * 1.9 + f.seed) * 1.8 - 0.8, 0, 1) : 0;
-      const landing = clamp((lin - 0.82) / 0.18, 0, 1);
-      const hz = lerp(lerp(f.calm ? 6.5 : 10.5, 2.2, glide), 3, landing);
-      const amp = lerp(lerp(1, 0.22, glide), 0.45, landing);
+      let dist = 0;
+      if (target) {
+        const dx = target.x - pos.x;
+        const dy = target.y - pos.y;
+        dist = Math.hypot(dx, dy);
+        // "arrive" steering: full speed far away, easing to a stop over the last stretch
+        const slow = calm ? 90 : 170;
+        const want = maxSpeed * Math.min(1, dist / slow);
+        const ux = dx / (dist || 1);
+        const uy = dy / (dist || 1);
+        // a slow, smooth meander across the line of flight, fading out near the target
+        const meander = (Math.sin(clock * 1.7 + seed) + 0.5 * Math.sin(clock * 3.1 + seed * 2)) * Math.min(1, dist / slow);
+        const side = meander * want * (calm ? 0.25 : 0.35);
+        const dvx = ux * want - uy * side;
+        const dvy = uy * want + ux * side;
+        // steer toward the wanted velocity, with the change per frame capped so it never jerks
+        let ax = (dvx - vel.x) * (1 - Math.exp(-3.2 * dt));
+        let ay = (dvy - vel.y) * (1 - Math.exp(-3.2 * dt));
+        const cap = (calm ? 700 : 1600) * dt;
+        const al = Math.hypot(ax, ay);
+        if (al > cap) {
+          ax *= cap / al;
+          ay *= cap / al;
+        }
+        vel.x += ax;
+        vel.y += ay;
+        pos.x += vel.x * dt;
+        pos.y += vel.y * dt;
+        if (dist < 2 && Math.hypot(vel.x, vel.y) < 25) {
+          // no snap: the last pixel or two is covered by the velocity easing out
+          target = null;
+          lastFlightEnd = now;
+        }
+      } else {
+        vel.x = ease(vel.x, 0, 8, dt);
+        vel.y = ease(vel.y, 0, 8, dt);
+        pos.x += vel.x * dt;
+        pos.y += vel.y * dt;
+      }
+      const speed = Math.hypot(vel.x, vel.y);
+      const flying = !!target;
+
+      // heading follows the velocity through a spring; the bank comes from how fast it is turning
+      if (speed > 18) {
+        const d = angleDiff(heading, Math.atan2(vel.y, vel.x));
+        const step = d * (1 - Math.exp(-5 * dt));
+        heading += step;
+        roll = ease(roll, clamp((step / Math.max(dt, 1e-3)) * 9, -32, 32), 4, dt);
+      } else roll = ease(roll, 0, 4, dt);
+
+      // wings: frequency and sweep glide smoothly between flapping, gliding and folding to rest
+      const glide = flying && speed > maxSpeed * 0.6 ? clamp(Math.sin(clock * 1.3 + seed) * 2 - 1.2, 0, 1) : 0;
+      const hzWant = flying ? lerp(calm ? 5 : 8.5, 2.2, glide) : 2.5;
+      const ampWant = flying ? lerp(1, 0.2, glide) : 0;
+      hz = ease(hz, hzWant, 5, dt);
+      amp = ease(amp, ampWant, flying ? 6 : 3, dt);
+      wingBase = ease(wingBase, 14, 4, dt);
       phase += dt * hz * Math.PI * 2;
       const stroke = 0.5 - 0.5 * Math.cos(phase);
-      const wing = lerp(10, 12 + 66 * amp, stroke) + glide * 14;
-      wl.style.transform = `rotateY(${wing.toFixed(1)}deg)`;
-      wr.style.transform = `rotateY(${(-wing).toFixed(1)}deg)`;
+      const wing = wingBase + 62 * amp * stroke;
+      wl.style.transform = `rotateY(${wing.toFixed(2)}deg)`;
+      wr.style.transform = `rotateY(${(-wing).toFixed(2)}deg)`;
 
-      // curved path, plus a wobble across it that fades out at both ends, plus a lift on each stroke
-      const bx = bez(f.p0.x, f.p1.x, f.p2.x, f.p3.x, t);
-      const by = bez(f.p0.y, f.p1.y, f.p2.y, f.p3.y, t);
-      const ex = f.p3.x - f.p0.x;
-      const ey = f.p3.y - f.p0.y;
-      const el = Math.hypot(ex, ey) || 1;
-      const env = Math.sin(Math.PI * lin);
-      const wob = env * (f.calm ? 3 : 6) * Math.sin(secs * 7.3 + f.seed);
-      const lift = env * (1 - glide) * 1.6 * Math.cos(phase);
-      const nxp = bx + (-ey / el) * wob;
-      const nyp = by + (ex / el) * wob - lift;
+      // height off the page: rises while travelling, settles as it lands; a tiny bob with each stroke
+      alt = ease(alt, flying ? Math.min(1, dist / 220) * (calm ? 0.45 : 1) : 0, 3, dt);
+      place(amp * 0.45 * Math.cos(phase));
 
-      pos.x = nxp;
-      pos.y = nyp;
-
-      // velocity along the smooth path (not the wobble), used for heading and for re-targeting mid-air
-      const u = 1 - t;
-      const dbx = 3 * u * u * (f.p1.x - f.p0.x) + 6 * u * t * (f.p2.x - f.p1.x) + 3 * t * t * (f.p3.x - f.p2.x);
-      const dby = 3 * u * u * (f.p1.y - f.p0.y) + 6 * u * t * (f.p2.y - f.p1.y) + 3 * t * t * (f.p3.y - f.p2.y);
-      const rate = ((Math.PI / 2) * Math.sin(Math.PI * lin) * 1000) / f.dur; // dt/dsec of the eased t
-      vel = { x: dbx * rate, y: dby * rate };
-
-      // turn toward the heading (with a hint of the wobble) and bank into the turn
-      if (Math.hypot(dbx, dby) > 1 && lin < 0.96 && dt > 0) {
-        const want = Math.atan2(dby, dbx) + wob * 0.04;
-        const turn = angleDiff(heading, want) * Math.min(1, dt * 10);
-        heading += turn;
-        roll = lerp(roll, clamp((turn / dt) * 10, -36, 36), Math.min(1, dt * 6));
-      } else {
-        roll = lerp(roll, 0, Math.min(1, dt * 6));
-      }
-
-      const alt = Math.sin(Math.PI * lin) * (f.calm ? 0.45 : 1);
-      place(alt);
-
-      if (lin >= 1) {
-        flight = null;
-        vel = { x: 0, y: 0 };
-        lastFlightEnd = now;
+      // stop the loop once it has landed and the wings have folded into the resting pose
+      if (!flying && amp < 0.015 && speed < 1 && Math.abs(wingBase - 14) < 0.5) {
         rest();
         scheduleIdle();
-        return; // loop stops here until the next flight
+        return;
       }
       raf = requestAnimationFrame(tick);
     };
@@ -310,7 +311,7 @@ export default function MeadowCompanion() {
       clearTimeout(driftTimer);
       driftTimer = window.setTimeout(() => {
         const now = performance.now();
-        if (!pointer || flight || document.hidden) return;
+        if (!pointer || target || document.hidden) return;
         if (now - lastDrift < 12000 || now - lastFlightEnd < 4000) return;
         const d = Math.hypot(pointer.x - pos.x, pointer.y - pos.y);
         if (d < 140 || d > 900) return;
@@ -320,19 +321,15 @@ export default function MeadowCompanion() {
       }, 1800);
     };
 
-    let hiddenAt = 0;
     const onVisibility = () => {
       if (document.hidden) {
-        hiddenAt = performance.now();
         cancelAnimationFrame(raf);
         raf = 0;
         return;
       }
-      if (flight && !raf) {
-        // carry on from where it was rather than jumping to the end of the flight
-        const now = performance.now();
-        if (hiddenAt) flight.start += now - hiddenAt;
-        last = now;
+      if (target && !raf) {
+        // carry on from where it was
+        last = performance.now();
         raf = requestAnimationFrame(tick);
       }
     };
@@ -342,7 +339,7 @@ export default function MeadowCompanion() {
       pos.x = p.x;
       pos.y = p.y;
       home = keepIn(home);
-      if (!flight) place(0);
+      if (!target) place();
     };
 
     rest();
