@@ -1,8 +1,10 @@
 import UmamiAnalytics from '@/components/analytics/UmamiAnalytics';
 import ChatBubble from '@/components/common/ChatBubble';
 import Footer from '@/components/common/Footer';
+import MeadowCompanion from '@/components/common/MeadowCompanion';
 import Navbar from '@/components/common/Navbar';
 import { ThemeProvider } from '@/components/common/ThemeProviders';
+import ViyatLauncher from '@/components/viyat/ViyatLauncher';
 import { generateMetadata as getMetadata } from '@/config/Meta';
 import ReactLenis from 'lenis/react';
 import { ViewTransitions } from 'next-view-transitions';
@@ -51,7 +53,9 @@ export default function RootLayout({
               <Navbar />
               {children}
               <Footer />
+              <ViyatLauncher chatEnabled={chatEnabled} />
               {chatEnabled && <ChatBubble />}
+              <MeadowCompanion />
               <UmamiAnalytics />
             </ReactLenis>
           </ThemeProvider>

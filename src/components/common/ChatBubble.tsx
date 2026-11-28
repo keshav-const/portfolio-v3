@@ -34,10 +34,8 @@ const initialMessages: Message[] = [
     id: 1,
     text: "Hi! I'm an AI assistant for Keshav's portfolio. Ask me about his projects or skills.",
     sender: 'bot',
-    timestamp: new Date().toLocaleTimeString([], {
-      hour: '2-digit',
-      minute: '2-digit',
-    }),
+    // no clock time on the greeting: a time computed at load differs between server and browser (hydration mismatch)
+    timestamp: '',
   },
 ];
 

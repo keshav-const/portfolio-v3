@@ -3,7 +3,7 @@
 import { heroConfig, socialLinks } from '@/config/Hero';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Link } from 'next-view-transitions';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { TrackedLink } from '../common/TrackedLink';
 import MeadowBackdrop from './MeadowBackdrop';
@@ -43,17 +43,77 @@ function RoleCycle({ roles }: { roles: string[] }) {
   );
 }
 
+// How far each depth layer moves as the page scrolls over the hero (p goes 0 → 1 over one screen).
+// Near layers grow and drop faster than far ones, so it feels like walking forward into the meadow.
+const DEPTH: Record<string, { y: number; s: number }> = {
+  sky: { y: 4, s: 0.02 },
+  far: { y: 2, s: 0.06 },
+  mid: { y: 0, s: 0.16 },
+  fore: { y: 9, s: 0.5 },
+};
+
+function useMeadowScroll(ref: React.RefObject<HTMLElement | null>) {
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reduce) return;
+    let frame = 0;
+    let last = -1;
+    const update = () => {
+      frame = 0;
+      const p = Math.min(1, Math.max(0, window.scrollY / window.innerHeight));
+      if (p === last) return;
+      last = p;
+      el.querySelectorAll<HTMLElement>('[data-layer]').forEach((layer) => {
+        const d = DEPTH[layer.dataset.layer ?? ''];
+        if (d) layer.style.transform = `translate3d(0, ${d.y * p}%, 0) scale(${1 + d.s * p})`;
+      });
+      const copy = el.querySelector<HTMLElement>('[data-hero-copy]');
+      if (copy) {
+        copy.style.transform = `translate3d(0, ${-70 * p}px, 0)`;
+        copy.style.opacity = String(Math.max(0, 1 - p * 1.5));
+      }
+      const dim = el.querySelector<HTMLElement>('[data-hero-dim]');
+      if (dim) dim.style.opacity = String(p * 0.55);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    // the layers mount a moment after the page, so apply the current position again when they appear
+    const mo = new MutationObserver(() => {
+      last = -1;
+      onScroll();
+    });
+    mo.observe(el, { childList: true, subtree: true });
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      cancelAnimationFrame(frame);
+      mo.disconnect();
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+    };
+  }, [ref, reduce]);
+}
+
 export default function Hero() {
   const { name, roles, status, summary, buttons, latest } = heroConfig;
+  const ref = useRef<HTMLElement>(null);
+  useMeadowScroll(ref);
   return (
     <section
+      ref={ref}
       id="top"
-      // pulled up under the floating navbar so the sky runs to the top of the screen
-      className="relative isolate -mt-[4.25rem] flex min-h-[100svh] flex-col px-4 pt-28 pb-40 sm:pt-36 md:min-h-[46rem] lg:min-h-[100svh]"
+      // pinned behind the page: the content below slides up over the meadow like a sheet.
+      // Pulled up under the floating navbar so the sky runs to the top of the screen.
+      className="sticky top-0 isolate -mt-[4.25rem] flex h-[100svh] min-h-[40rem] flex-col overflow-hidden px-4 pt-28 pb-40 sm:pt-36"
     >
       <MeadowBackdrop />
+      {/* darkens the meadow a little as the sheet covers it, for depth */}
+      <div aria-hidden data-hero-dim className="pointer-events-none absolute inset-0 -z-10 bg-[#0b140d] opacity-0" />
 
-      <div className="mx-auto w-full max-w-5xl">
+      <div data-hero-copy className="mx-auto w-full max-w-5xl will-change-transform">
         <div className="max-w-[36rem]">
           <p className="text-foreground/80 text-sm font-medium">{status}</p>
 
@@ -116,15 +176,6 @@ export default function Hero() {
         </div>
       </div>
 
-      {/* a soft hill edge in the page colour, so the meadow rolls into the page instead of stopping in a line */}
-      <svg
-        aria-hidden
-        viewBox="0 0 1440 80"
-        preserveAspectRatio="none"
-        className="fill-background absolute inset-x-0 -bottom-px h-10 w-full sm:h-16"
-      >
-        <path d="M0 48 C 240 10, 480 70, 760 40 S 1240 12, 1440 44 L 1440 80 L 0 80 Z" />
-      </svg>
     </section>
   );
 }
