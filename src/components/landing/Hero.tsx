@@ -46,11 +46,9 @@ function RoleCycle({ roles }: { roles: string[] }) {
 // How far each depth layer moves as the page scrolls over the hero (p goes 0 → 1 over one screen).
 // Near layers grow and drop faster than far ones, so it feels like walking forward into the meadow.
 const DEPTH: Record<string, { y: number; s: number }> = {
-  sky: { y: 4, s: 0.02 },
-  far: { y: 2, s: 0.06 },
-  mid: { y: 0, s: 0.16 },
-  fore: { y: 9, s: 0.5 },
-};
+  // a slow push into the picture as the page slides over it
+  scene: { y: 4, s: 0.14 },
+}
 
 function useMeadowScroll(ref: React.RefObject<HTMLElement | null>) {
   const reduce = useReducedMotion();
@@ -113,8 +111,13 @@ export default function Hero() {
       {/* darkens the meadow a little as the sheet covers it, for depth */}
       <div aria-hidden data-hero-dim className="pointer-events-none absolute inset-0 -z-10 bg-[#0b140d] opacity-0" />
 
-      <div data-hero-copy className="mx-auto w-full max-w-5xl will-change-transform">
-        <div className="max-w-[36rem]">
+      {/* a faint wash of light behind the words, so they read over the busy picture */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[75%] bg-[radial-gradient(ellipse_55%_60%_at_50%_42%,rgba(251,248,239,0.55),transparent_70%)] dark:bg-[radial-gradient(ellipse_55%_60%_at_50%_42%,rgba(12,20,32,0.5),transparent_70%)]"
+      />
+      <div data-hero-copy className="mx-auto w-full max-w-5xl text-center will-change-transform">
+        <div className="mx-auto max-w-[40rem]">
           <p className="text-foreground/80 text-sm font-medium">{status}</p>
 
           <h1 className="display mt-3 text-[3.1rem] leading-[0.98] sm:text-7xl lg:text-[5.4rem]">{name}</h1>
@@ -122,13 +125,13 @@ export default function Hero() {
             <RoleCycle roles={roles} />
           </p>
 
-          <p className="text-foreground/85 mt-6 text-[17px] leading-relaxed sm:text-lg">
+          <p className="text-foreground/90 mx-auto mt-6 max-w-[34rem] text-[17px] leading-relaxed font-medium sm:text-lg">
             {summary.before}
             <span className="mark text-foreground">{summary.mark}</span>
             {summary.after}
           </p>
 
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             {buttons.map((b) => {
               const primary = b.variant === 'default';
               return (

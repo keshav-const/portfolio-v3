@@ -5,18 +5,18 @@ import { useTheme } from 'next-themes';
 import React, { useEffect, useRef, useState } from 'react';
 
 /*
- * The painted meadow behind the hero, in four depth layers (sky, far hills, middle meadow, foreground grass)
- * so the hero can move them at different speeds on scroll.
+ * The painted river meadow behind the hero (day, and an evening grade for dark mode; a wide version and a
+ * tall crop for phones). The hero zooms it gently as the page scrolls over it.
  *
  * Loading is staged so the page never stutters:
  * 1. A 48px placeholder of the whole picture, inlined in the HTML, paints instantly.
- * 2. Once the page is interactive and the browser is idle, the layers are requested at the size the screen needs
+ * 2. Once the page is interactive and the browser is idle, the picture is requested at the size the screen needs
  *    (up to 3840px wide, AVIF with a WebP fallback).
- * 3. Every layer is decoded off the main thread (img.decode) and only when all four are ready do they fade in,
+ * 3. It is decoded off the main thread (img.decode) and only then fades in,
  *    with an opacity transition the GPU handles without repainting.
  */
 
-export const LAYERS = ['sky', 'far', 'mid', 'fore'] as const;
+export const LAYERS = ['scene'] as const;
 const LAND = [1280, 1920, 2560, 3840];
 const PORT = [750, 1125, 1500];
 const avif = (mode: string, shape: string, layer: string, widths: number[]) =>
@@ -89,7 +89,6 @@ export default function MeadowBackdrop() {
               <source media="(orientation: portrait)" type="image/avif" srcSet={avif(mode, 'port', layer, PORT)} sizes="100vw" />
               <source media="(orientation: portrait)" type="image/webp" srcSet={`/meadow/${mode}-port-${layer}-1125.webp`} />
               <source type="image/avif" srcSet={avif(mode, 'land', layer, LAND)} sizes="100vw" />
-              {/* eslint-disable-next-line @next/next/no-img-element -- sizes are pre-generated; next/image would re-encode them */}
               <img
                 ref={(el) => {
                   imgs.current[i] = el;

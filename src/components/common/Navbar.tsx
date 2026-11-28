@@ -9,7 +9,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-30 px-3 pt-3 sm:px-4">
       <nav
         aria-label="Main"
-        className="bg-background/85 shadow-soft border-border mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full border px-2 py-1.5 backdrop-blur-md sm:px-3"
+        className="bg-background/55 dark:bg-background/50 shadow-soft border-white/50 dark:border-white/10 mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-full border px-2 py-1.5 backdrop-blur-xl backdrop-saturate-150 sm:px-3"
       >
         <TrackedLink
           href="/"
