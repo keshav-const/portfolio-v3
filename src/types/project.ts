@@ -1,5 +1,14 @@
 export type Role = 'Applied AI' | 'AI Backend' | 'SDE';
 
+// one piece of a project that is made of several repositories
+export interface ProjectPart {
+  name: string;
+  lang: string;
+  what: string;
+  github?: string;
+  live?: string;
+}
+
 export interface Project {
   title: string;
   // one line, shown in lists
@@ -9,6 +18,7 @@ export interface Project {
   roles: Role[];
   stack: string[];
   highlights: string[];
+  parts?: ProjectPart[];
   github?: string;
   live?: string;
   featured: boolean;

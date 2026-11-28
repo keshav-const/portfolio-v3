@@ -67,7 +67,7 @@ export function ProjectContent({ frontmatter, content }: ProjectContentProps) {
             )}
           </div>
 
-          <h1 className="text-4xl leading-tight font-bold lg:text-5xl">
+          <h1 className="display text-5xl leading-none lg:text-6xl">
             {title}
           </h1>
 
@@ -183,17 +183,17 @@ export function ProjectContent({ frontmatter, content }: ProjectContentProps) {
       {(challenges?.length || learnings?.length) && (
         <div className="mb-8 grid gap-6 md:grid-cols-2">
           {challenges && challenges.length > 0 && (
-            <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-950/20">
-              <h3 className="mb-3 text-lg font-semibold text-yellow-800 dark:text-yellow-200">
+            <div className="bg-card border-border shadow-soft rounded-2xl border p-5">
+              <h3 className="mb-3 font-serif text-xl font-medium">
                 Key Challenges
               </h3>
               <ul className="space-y-2">
                 {challenges.map((challenge, index) => (
                   <li
                     key={index}
-                    className="flex items-start gap-2 text-sm text-yellow-700 dark:text-yellow-300"
+                    className="text-muted-foreground flex items-start gap-2 text-[15px]"
                   >
-                    <span className="mt-1 block size-1.5 rounded-full bg-yellow-500 dark:bg-yellow-400" />
+                    <span className="bg-citrus mt-2 block size-1.5 shrink-0 rounded-full" />
                     {challenge}
                   </li>
                 ))}
@@ -202,17 +202,17 @@ export function ProjectContent({ frontmatter, content }: ProjectContentProps) {
           )}
 
           {learnings && learnings.length > 0 && (
-            <div className="rounded-lg border border-green-200 bg-green-50 p-4 dark:border-green-800 dark:bg-green-950/20">
-              <h3 className="mb-3 text-lg font-semibold text-green-800 dark:text-green-200">
+            <div className="bg-card border-border shadow-soft rounded-2xl border p-5">
+              <h3 className="mb-3 font-serif text-xl font-medium">
                 Key Learnings
               </h3>
               <ul className="space-y-2">
                 {learnings.map((learning, index) => (
                   <li
                     key={index}
-                    className="flex items-start gap-2 text-sm text-green-700 dark:text-green-300"
+                    className="text-muted-foreground flex items-start gap-2 text-[15px]"
                   >
-                    <span className="mt-1 block size-1.5 rounded-full bg-green-500 dark:bg-green-400" />
+                    <span className="bg-mint mt-2 block size-1.5 shrink-0 rounded-full" />
                     {learning}
                   </li>
                 ))}

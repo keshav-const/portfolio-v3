@@ -1,7 +1,7 @@
 ---
 title: 'Rasta'
-description: 'A pipeline that uses LLMs to turn videos, wikis, blogs and podcasts into a sourced knowledge graph of places and culture in India.'
-technologies: ['Python', 'PostgreSQL', 'Supabase', 'pg_trgm', 'faster-whisper', 'yt-dlp', 'Next.js', 'Leaflet']
+description: 'A sourced knowledge graph of places and culture in India. An LLM pipeline builds it, a Go API serves it, and a tool-calling agent plans trips on top of it.'
+technologies: ['Python', 'Go', 'TypeScript', 'PostgreSQL', 'pg_trgm', 'Redis', 'faster-whisper', 'chi', 'pgx', 'Docker', 'Next.js', 'Qloo Taste AI']
 github: 'https://github.com/keshav-const/rasta'
 live: 'https://khoj-beta-five.vercel.app'
 role: 'Solo project'
@@ -11,17 +11,30 @@ isPublished: true
 challenges:
   - 'Keeping LLM extraction cheap enough to run over many sources'
   - 'Merging the same place mentioned under different names'
-  - 'Showing where every fact came from'
+  - 'Rate limits that differ by plan and stay correct under concurrent requests'
+  - 'Keeping an agent grounded in tool results instead of inventing places'
 learnings:
   - 'A cheap gate model in front of the expensive one saves most of the cost'
   - 'Ambiguous matches are better sent to a person than guessed'
+  - 'One atomic Lua script is simpler and safer than several Redis round trips'
+  - 'A deterministic fallback makes an AI feature feel reliable'
 ---
 
-## The problem
+Rasta is one system in three repositories. Each part is useful alone, but they were built to work together:
+
+| Part | Language | What it does | Code |
+|---|---|---|---|
+| [Pipeline](#pipeline) | Python | Builds the graph from videos, wikis, blogs and podcasts | [rasta](https://github.com/keshav-const/rasta) |
+| [Khoj API](#khoj-api) | Go | Serves the graph to apps and developers | [rasta-api](https://github.com/keshav-const/rasta-api) |
+| [Taste Concierge](#taste-concierge) | TypeScript | Plans trips from your taste, checked against the graph | [qloo-taste-concierge](https://github.com/keshav-const/qloo-taste-concierge) |
+
+## Pipeline
+
+### The problem
 
 Good travel knowledge about India is spread across YouTube videos, wikis, blogs and podcasts, and most of it never says where a claim came from. Rasta collects those sources and builds a graph of places and cultural entities in which **every entity links back to the evidence for it**.
 
-## The pipeline
+### The pipeline
 
 A Python batch pipeline runs in stages:
 
@@ -32,14 +45,76 @@ A Python batch pipeline runs in stages:
 5. **Entity resolution.** Matching tries exact names, then aliases, then fuzzy similarity with `pg_trgm`. Matches at 0.85 or above link automatically; ambiguous ones go to a review queue.
 6. **Scoring.** An explicit, readable formula: `0.30·frequency + 0.20·recency + 0.20·sentiment + 0.15·authority + 0.15·depth`.
 
-## Making LLM calls dependable
+### Making LLM calls dependable
 
 The LLM client talks to any OpenAI-compatible provider. It retries with backoff on 429 and 5xx, can pace requests, and parses JSON tolerantly, so a reply wrapped in code fences or prose doesn't break a run.
 
-## Geocoding at speed
+### Geocoding at speed
 
 Places are geocoded across four providers at once (Photon, Nominatim, LocationIQ, Geoapify). Each provider runs in its own thread with its own throttle, and a miss on one provider is retried on another.
 
-## The web app
+### The web app
 
-A Next.js app, **Khoj**, sits on top: a public site with a map, an admin console for the review queue, and a developer portal for API keys. API keys are stored only as SHA-256 hashes, payment webhooks are verified with a constant-time HMAC comparison, and admin routes require a signed session cookie. The data is served by the [Khoj API](/projects/khoj-api), written in Go.
+A Next.js app, **Khoj**, sits on top: a public site with a map, an admin console for the review queue, and a developer portal for API keys. API keys are stored only as SHA-256 hashes, payment webhooks are verified with a constant-time HMAC comparison, and admin routes require a signed session cookie. The data is served by the Go API described below.
+
+## Khoj API
+
+A Go REST API over the graph. [Code](https://github.com/keshav-const/rasta-api) · [Live API docs](https://khoj-ibli.onrender.com/swagger/)
+
+### What it serves
+
+A read-only REST API over the Rasta graph: `/v1/places`, `/v1/places/{slug}`, `/v1/entities`, `/v1/cities` and `/v1/stats`. Every entity comes with computed **trust** and **freshness** objects, so API users can see how well-sourced and how recent each fact is.
+
+### Request path
+
+Every request passes through one middleware chain: request ID, real IP, logging, panic recovery, a 15-second timeout, CORS, API-key authentication (which resolves the caller's plan), the plan-aware rate limiter, and finally the response cache.
+
+### Rate limiting
+
+Each key has a per-minute and a per-day window. Both counters are bumped in **one atomic Redis Lua `EVAL`**, so concurrent requests can't race past the limit. Responses carry `RateLimit-*` and `Retry-After` headers. If Redis is unreachable, the limiter fails open rather than taking the API down.
+
+### Caching
+
+GET responses are cached in Redis for 60 seconds. The cache key includes the plan, so no plan is ever served data meant for another. Responses carry a strong SHA-256 `ETag`, and `If-None-Match` gets a `304 Not Modified`.
+
+### Queries
+
+The SQL is hand-written on a `pgx` connection pool: fuzzy search with `pg_trgm`, haversine radius and bounding-box geo filters, and keyset (cursor) pagination, which stays fast at any depth.
+
+### Operations
+
+- API keys are matched by SHA-256 hash; plain keys are never stored.
+- Per-key daily usage is written off the request path, in a goroutine, as a single upsert.
+- Graceful shutdown on SIGINT and SIGTERM.
+- A multi-stage Docker build produces a static binary in a distroless, non-root image, deployed on Render. Swagger UI is served from the binary.
+- GitHub Actions runs build, `go vet` and the unit tests (auth, cache, store, query validation).
+
+## Taste Concierge
+
+An agent built on top of the graph for the Qloo hackathon. [Code](https://github.com/keshav-const/qloo-taste-concierge) · [Try it](https://qloo-taste-concierge-silk.vercel.app)
+
+### The idea
+
+Tell it what you listen to, watch and eat, and it plans a trip around India that fits your taste. Every pick is checked against places from the Rasta graph, so the plan can say how many independent sources back each place.
+
+### The agent
+
+The `/api/plan` route runs a **hand-written tool-calling loop** with a budget of six steps. The tools are written in the OpenAI format:
+
+- `expand_taste`: widens a few tastes into related ones with Qloo's Taste AI
+- `get_verified_places`: finds places that match, from an export of the Rasta graph
+- `check_evidence`: looks up how many sources back a place
+- `qloo_taste_graph` and `cultural_scene`: add cultural context
+
+The system prompt only allows facts that a tool returned.
+
+### Staying up
+
+- **Provider chain.** Calls go to OpenAI first, then Groq, then Gemini. Retry-after hints are parsed, and a rate-limited provider is put on cooldown.
+- **Deterministic fallback.** If every model fails, the route still builds a plan without an LLM, so the page always renders.
+- **Leak guard.** When a model writes a tool call as plain text instead of calling the tool, it's caught and never shown to the user.
+- Errors are mapped to messages that are safe to show users.
+
+### Around the agent
+
+Separate routes handle clarifying questions, refining an itinerary in one call, and swapping a single stop. Share links are short IDs stored in Upstash Redis with a TTL. Place photos come from Wikipedia, fetched in parallel.

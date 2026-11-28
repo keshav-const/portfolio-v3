@@ -43,8 +43,8 @@ export const githubConfig = {
 
   // Theme configuration for dark and light modes
   theme: {
-    dark: ['#171c1a', '#0f3b2a', '#13684a', '#22a571', '#3ddc97'],
-    light: ['#e6ebe4', '#bfead3', '#7fd3ab', '#2fae7a', '#0b6e4d'],
+    dark: ['#1b271f', '#2b4a2c', '#477a3e', '#6fae5a', '#a8dc8a'],
+    light: ['#ece7d8', '#cfe5b6', '#9fcd7c', '#5ea44a', '#2c6b30'],
   },
 
   // Error state configuration

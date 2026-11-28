@@ -43,6 +43,14 @@ export const pageMetadata: Record<string, PageMeta> = {
     twitterCard: 'summary_large_image',
   },
 
+  // The game teaser
+  '/viyat': {
+    title: 'Viyat - a teaser',
+    description: 'A short teaser of Viyat, a space game in the browser: visit Mission Control and orbit four invented planets.',
+    keywords: ['Three.js', 'WebGL', 'game', 'space', 'Viyat'],
+    twitterCard: 'summary_large_image',
+  },
+
   // Contact page
   '/contact': {
     title: 'Contact - Get in Touch',

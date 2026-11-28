@@ -27,7 +27,7 @@ export function ProjectRow({ project: p, lead = false, index }: { project: Proje
     <article
       className={
         lead
-          ? 'bg-card border-border shadow-lift rounded-3xl border p-6 sm:p-8'
+          ? 'bg-card border-border shadow-lift rounded-[1.75rem] border p-6 sm:p-9'
           : 'border-border border-t py-8 first:border-t-0 sm:py-10'
       }
     >
@@ -37,7 +37,7 @@ export function ProjectRow({ project: p, lead = false, index }: { project: Proje
             <span className="text-mint-ink">{String(index + 1).padStart(2, '0')}</span>
             {p.kind}
           </p>
-          <h3 className={`mt-2 font-bold tracking-[-0.02em] ${lead ? 'text-3xl sm:text-4xl' : 'text-2xl'}`}>
+          <h3 className={`display mt-1.5 ${lead ? 'text-[2.4rem] leading-none sm:text-5xl' : 'text-[1.9rem] leading-tight'}`}>
             {p.details ? (
               <Link href={p.projectDetailsPageSlug} className="hover:text-mint-ink transition-colors">
                 {p.title}
@@ -49,7 +49,7 @@ export function ProjectRow({ project: p, lead = false, index }: { project: Proje
           <p className="text-muted-foreground mt-3 text-[16px] leading-relaxed">{p.description}</p>
           <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="Roles">
             {p.roles.map((r) => (
-              <li key={r} className="bg-accent text-accent-foreground rounded-md px-2 py-0.5 text-xs font-medium">
+              <li key={r} className="bg-accent text-accent-foreground rounded-full px-2.5 py-0.5 text-xs font-medium">
                 {r}
               </li>
             ))}
@@ -60,8 +60,8 @@ export function ProjectRow({ project: p, lead = false, index }: { project: Proje
                 Case study →
               </Link>
             )}
-            {p.live && <ExtLink href={p.live}>Live ↗</ExtLink>}
-            {p.github && <ExtLink href={p.github}>Code ↗</ExtLink>}
+            {!p.parts && p.live && <ExtLink href={p.live}>Live ↗</ExtLink>}
+            {!p.parts && p.github && <ExtLink href={p.github}>Code ↗</ExtLink>}
           </p>
         </div>
         <div>
@@ -76,6 +76,24 @@ export function ProjectRow({ project: p, lead = false, index }: { project: Proje
           <p className="text-muted-foreground mt-5 font-mono text-xs leading-relaxed">{p.stack.join('  ·  ')}</p>
         </div>
       </div>
+      {p.parts && (
+        // a project made of several repositories: one column per part
+        <ol className="border-border mt-8 grid gap-px overflow-hidden rounded-2xl border bg-[var(--border)] md:grid-cols-3">
+          {p.parts.map((part, i) => (
+            <li key={part.name} className="bg-background flex flex-col p-5">
+              <p className="text-muted-foreground text-xs font-medium">
+                Part {i + 1} · {part.lang}
+              </p>
+              <h4 className="mt-1 text-lg font-semibold tracking-tight">{part.name}</h4>
+              <p className="text-muted-foreground mt-1.5 flex-1 text-[14.5px] leading-snug">{part.what}</p>
+              <p className="mt-4 flex gap-4 text-sm font-medium">
+                {part.live && <ExtLink href={part.live}>Live ↗</ExtLink>}
+                {part.github && <ExtLink href={part.github}>Code ↗</ExtLink>}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
     </article>
   );
 }

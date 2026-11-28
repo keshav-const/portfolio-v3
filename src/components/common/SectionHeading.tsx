@@ -7,7 +7,7 @@ interface SectionHeadingProps {
   id?: string;
 }
 
-// An eyebrow in mono, a bold heading, and an optional line of text under it.
+// A small leaf-green label, a serif heading, and an optional line of text under it.
 export default function SectionHeading({ subHeading, heading, text, id }: SectionHeadingProps) {
   return (
     <div className="max-w-2xl">
@@ -15,7 +15,7 @@ export default function SectionHeading({ subHeading, heading, text, id }: Sectio
         <span aria-hidden className="bg-mint inline-block h-px w-6" />
         {subHeading}
       </p>
-      <h2 id={id} className="mt-3 text-3xl font-bold tracking-[-0.025em] sm:text-4xl">
+      <h2 id={id} className="display mt-2 text-[2.1rem] leading-[1.1] sm:text-[2.7rem]">
         {heading}
       </h2>
       {text && <p className="text-muted-foreground mt-3 text-base leading-relaxed sm:text-lg">{text}</p>}

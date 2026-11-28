@@ -1,4 +1,5 @@
 import { footerConfig } from '@/config/Footer';
+import { Link } from 'next-view-transitions';
 import React from 'react';
 
 export default function Footer() {
@@ -9,14 +10,9 @@ export default function Footer() {
         <p>
           © {new Date().getFullYear()} {f.name}
         </p>
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
-          <a className="hover:text-foreground" href={f.game.href} target="_blank" rel="noreferrer">
-            Off the clock: {f.game.text} ↗
-          </a>
-          <a className="hover:text-foreground" href={f.creditHref} target="_blank" rel="noreferrer">
-            {f.creditText} {f.creditName}
-          </a>
-        </p>
+        <Link className="hover:text-foreground underline-offset-4 hover:underline" href={f.game.href}>
+          Off the clock: {f.game.text} →
+        </Link>
       </div>
     </footer>
   );

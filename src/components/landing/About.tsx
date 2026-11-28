@@ -1,4 +1,5 @@
 import { about, lanes } from '@/config/About';
+import { heroConfig } from '@/config/Hero';
 import React from 'react';
 
 import Section from '../common/Section';
@@ -8,7 +9,7 @@ import SectionHeading from '../common/SectionHeading';
 export default function About() {
   return (
     <Section id="about">
-      <SectionHeading subHeading="What I do" heading="Three roles, one habit: ship it properly." />
+      <SectionHeading subHeading="What I do" heading="I work where models meet real data." />
       <ol className="border-border mt-10 grid border-t md:grid-cols-3">
         {lanes.map((l, i) => (
           <li
@@ -16,8 +17,8 @@ export default function About() {
             className={`border-border py-7 md:px-6 md:py-8 ${i > 0 ? 'border-t md:border-t-0 md:border-l' : ''} ${i === 0 ? 'md:pl-0' : ''}`}
           >
             <p className="text-mint-ink font-mono text-xs">{l.no}</p>
-            <h3 className="mt-2 text-xl font-semibold tracking-tight">{l.title}</h3>
-            <p className="text-muted-foreground mt-1.5 font-serif text-lg italic">{l.line}</p>
+            <h3 className="display mt-2 text-[1.7rem]">{l.title}</h3>
+            <p className="text-muted-foreground mt-1 font-serif text-lg italic">{l.line}</p>
             <ul className="mt-4 space-y-2 text-[15px]">
               {l.points.map((p) => (
                 <li key={p} className="flex gap-2.5">
@@ -37,6 +38,13 @@ export default function About() {
               {p}
             </p>
           ))}
+          <ul className="flex flex-wrap gap-2 pt-2" aria-label="Tools I use most">
+            {heroConfig.stack.map((t) => (
+              <li key={t} className="bg-card border-border skill-inner-shadow rounded-full border px-3 py-1 text-sm">
+                {t}
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </Section>

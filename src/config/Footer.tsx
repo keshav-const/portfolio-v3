@@ -1,8 +1,5 @@
 export const footerConfig = {
   name: 'Keshav Laddha',
-  // the site is built on Ram's MIT-licensed template; his licence asks for credit
-  creditText: 'Built on',
-  creditName: 'Sleek Portfolio by ramxcodes',
-  creditHref: 'https://github.com/ramxcodes/sleek-portfolio',
-  game: { text: 'Viyat', href: 'https://github.com/keshav-const/viyat' },
+  line: 'Made with care, and a lot of green.',
+  game: { text: 'Viyat, a space game I am building', href: '/viyat' },
 };

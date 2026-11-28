@@ -7,43 +7,31 @@ import Github from '@/components/svgs/Github';
 export const heroConfig = {
   name: 'Keshav Laddha',
   // cycles in the line under the name
-  roles: [
-    'Applied AI Engineer',
-    'AI Backend Engineer',
-    'Software Development Engineer',
-  ],
+  roles: ['Applied AI Engineer', 'AI Backend Engineer', 'Software Development Engineer'],
   title: 'Applied AI · AI Backend · Software Engineer',
   // PLACEHOLDER: confirm availability wording
-  status: 'Open to AI, backend and SDE roles',
+  status: 'Open to Applied AI, AI backend and SDE roles',
 
   summary: {
-    before: 'I build ',
-    mark: 'AI products end to end',
+    before: 'I build AI products ',
+    mark: 'from the data up',
     after:
-      ': the retrieval, model calls and evaluation at the core, the backend services that keep them fast and reliable, and the interfaces people actually use.',
+      ': pipelines that turn messy sources into facts a model can rely on, the services that serve them, and the agents and interfaces people use.',
   },
 
-  // the main stack, shown as chips (kept short; the full list lives in the projects)
-  stack: ['Python', 'TypeScript', 'Go', 'LLM APIs', 'RAG', 'Node.js', 'PostgreSQL', 'Next.js'],
+  // the main stack, used by the chat assistant and the About section
+  stack: ['Python', 'TypeScript', 'Go', 'LLM APIs', 'RAG', 'Node.js', 'PostgreSQL', 'Redis', 'Next.js'],
 
   buttons: [
-    { variant: 'default', text: 'Get in touch', href: '/contact', icon: 'Chat' },
-    { variant: 'outline', text: 'Résumé', href: '/resume', icon: 'CV' },
+    { variant: 'default', text: 'See my work', href: '/#work' },
+    { variant: 'outline', text: 'Get in touch', href: '/contact' },
   ],
 
-  // the console card on the right of the hero
-  console: {
-    file: 'api.keshav.dev — ask',
-    method: 'POST',
-    path: '/v1/ask',
-    query: '{ "q": "what do you build?" }',
-    fields: [
-      { key: 'roles', value: ['Applied AI', 'AI Backend', 'SDE'] },
-      { key: 'builds', value: ['RAG pipelines', 'LLM services', 'APIs'] },
-      { key: 'stack', value: ['Python', 'TypeScript', 'Go'] },
-      { key: 'status', value: 'shipping' },
-    ] as { key: string; value: string | string[] }[],
-    caption: 'An illustrative API response summarising roles, what I build and my main stack.',
+  // a pointer to the strongest project, under the buttons
+  latest: {
+    label: 'Flagship',
+    text: 'Rasta: an LLM pipeline, a Go API and an agent, as one system',
+    href: '/projects/rasta',
   },
 };
 

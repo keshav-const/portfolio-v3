@@ -11,24 +11,36 @@ export const about = {
   ],
 };
 
-// The three roles, with what each one covers. Used by the "What I do" section.
+// The three roles, with what each one covers. Every point is backed by a project on this site.
 export const lanes = [
   {
     no: '01',
     title: 'Applied AI',
-    line: 'Turning models into features people rely on.',
-    points: ['Retrieval-augmented generation', 'Prompt and output design', 'Evaluating answers, not vibes'],
+    line: 'Models that answer from evidence, not memory.',
+    points: [
+      'LLM extraction where every claim links to its source',
+      'Tool-calling agents that only state what a tool returned',
+      'Prompt and output design, with a plan for when models fail',
+    ],
   },
   {
     no: '02',
     title: 'AI Backend',
-    line: 'The services underneath the model calls.',
-    points: ['APIs, queues and streaming', 'Data stores and embeddings', 'Latency, cost and reliability'],
+    line: 'The services that make model calls dependable.',
+    points: [
+      'Go and Python APIs with keys, plans, rate limits and caching',
+      'Retries, backoff and fallback across LLM providers',
+      'PostgreSQL, Redis and fuzzy and geo search',
+    ],
   },
   {
     no: '03',
     title: 'Software Engineering',
-    line: 'Shipping complete products, front to back.',
-    points: ['TypeScript, Python and Go', 'Typed, tested, reviewable code', 'Interfaces that feel quick'],
+    line: 'Whole products, front to back.',
+    points: [
+      'TypeScript, Python and Go',
+      'Tested backends: Jest, Go unit tests and Playwright',
+      'Next.js and React apps, and a Chrome extension',
+    ],
   },
 ];

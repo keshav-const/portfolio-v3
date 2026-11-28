@@ -3,7 +3,7 @@
 Personal portfolio for applied AI, AI backend and software engineering roles.
 
 - **Stack:** Next.js 15 (App Router), TypeScript, Tailwind CSS 4, shadcn/ui, MDX
-- **Built on:** [Sleek Portfolio](https://github.com/ramxcodes/sleek-portfolio) by ramxcodes (MIT, see `LICENSE`), restyled and rewritten
+- **Licence:** MIT, see `LICENSE` (the notice there has to stay in the repo)
 - **Side project:** the explorable star system that started in this repo now lives in [keshav-const/viyat](https://github.com/keshav-const/viyat)
 
 ## Run it

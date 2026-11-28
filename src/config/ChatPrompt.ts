@@ -17,7 +17,8 @@ function generateSystemPrompt(): string {
   const projectsText = projects
     .map(
       (project) =>
-        `${project.title}: ${project.description}${project.live ? ` - ${project.live}` : ''}`,
+        `${project.title}: ${project.description}${project.live ? ` - ${project.live}` : ''}` +
+        (project.parts ? project.parts.map((pt) => `\n  - ${pt.name} (${pt.lang}): ${pt.what}`).join('') : ''),
     )
     .join('\n- ');
 
@@ -53,6 +54,6 @@ export const systemPrompt = generateSystemPrompt();
 
 export const chatSuggestions = [
   'What does Keshav work with?',
-  'Tell me about his AI projects',
+  'What is Rasta?',
   'How can I get in touch?',
 ];

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Viyat · Teaser</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Newsreader:opsz,wght@6..72,300;6..72,400&display=swap">
+<link rel="stylesheet" href="./style.css">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="gl" aria-label="Three-dimensional view of the Viyat system"></canvas>
+
+<header id="top">
+  <div class="brand">
+    <span class="mono">Viyat · Teaser</span>
+    <span class="mono dim small">Full game coming later</span>
+    <span class="mono small" id="loading" hidden></span>
+  </div>
+  <div class="tools">
+    <span class="mono dim small" id="hint">Drag to orbit · scroll to zoom</span>
+    <button type="button" id="btn-gfx" class="small-btn">Graphics: Auto</button>
+  </div>
+</header>
+
+<section id="card" aria-live="polite">
+  <span class="mono dim" id="c-sub"></span>
+  <h2 id="c-title"></h2>
+  <p id="c-text" class="serif"></p>
+  <nav class="dest" role="radiogroup" aria-label="Destinations">
+    <button type="button" role="radio" data-key="station">Mission Control</button>
+    <button type="button" role="radio" data-key="technova">Technova</button>
+    <button type="button" role="radio" data-key="ekatva">Ekatva</button>
+    <button type="button" role="radio" data-key="arena">The Arena</button>
+    <button type="button" role="radio" data-key="cosmos">Cosmos</button>
+    <button type="button" role="radio" data-key="star">The Star</button>
+  </nav>
+</section>
+
+<noscript><p class="mono" style="position:fixed;left:16px;top:80px">This teaser needs JavaScript and WebGL.</p></noscript>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

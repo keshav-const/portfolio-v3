@@ -123,17 +123,17 @@ const ProjectMeta = ({
 // Custom Challenges component
 const Challenges = ({ challenges }: { challenges: string[] }) => {
   return (
-    <div className="my-6 rounded-lg border border-yellow-200 bg-yellow-50 p-4 dark:border-yellow-800 dark:bg-yellow-950/20">
-      <h4 className="mb-3 text-lg font-semibold text-yellow-800 dark:text-yellow-200">
+    <div className="my-6 bg-card border-border rounded-2xl border p-5">
+      <h4 className="mb-3 font-serif text-xl font-medium">
         Key Challenges
       </h4>
       <ul className="space-y-2">
         {challenges.map((challenge, index) => (
           <li
             key={index}
-            className="flex items-start gap-2 text-sm text-yellow-700 dark:text-yellow-300"
+            className="text-muted-foreground flex items-start gap-2 text-[15px]"
           >
-            <span className="mt-1 block size-1.5 rounded-full bg-yellow-500 dark:bg-yellow-400" />
+            <span className="bg-citrus mt-2 block size-1.5 shrink-0 rounded-full" />
             {challenge}
           </li>
         ))}
@@ -202,7 +202,12 @@ export const ProjectComponents = {
     children: React.ReactNode;
     [key: string]: unknown;
   }) => (
-    <h2 className="mt-8 mb-4 text-3xl font-semibold" {...props}>
+    <h2
+      // an id from the text, so sections can be linked to (e.g. /projects/rasta#khoj-api)
+      id={typeof children === 'string' ? children.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : undefined}
+      className="border-border mt-14 mb-4 scroll-mt-24 border-t pt-8 font-serif text-[2rem] font-medium tracking-[-0.01em] first:mt-0 first:border-t-0 first:pt-0"
+      {...props}
+    >
       {children}
     </h2>
   ),
@@ -213,7 +218,7 @@ export const ProjectComponents = {
     children: React.ReactNode;
     [key: string]: unknown;
   }) => (
-    <h3 className="mt-6 mb-3 text-2xl font-medium" {...props}>
+    <h3 className="mt-8 mb-3 text-xl font-semibold tracking-tight" {...props}>
       {children}
     </h3>
   ),
