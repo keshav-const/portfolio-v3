@@ -133,7 +133,7 @@ export function ProjectRow({ project: p, lead = false, index }: { project: Proje
   }
   const flip = index % 2 === 0; // alternate which side the picture is on
   return (
-    <article className="group bg-card/60 border-border hover:bg-card rounded-[1.75rem] border p-4 transition-colors sm:p-5">
+    <article className="group bg-card border-border shadow-soft rounded-[1.75rem] border p-4 sm:p-5">
       <div className="grid gap-6 md:grid-cols-2 md:gap-8">
         {p.visual && (
           <ProjectVisual

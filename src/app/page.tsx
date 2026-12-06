@@ -11,7 +11,7 @@ export default function page() {
     <main>
       <Hero />
       {/* the rest of the page is a sheet that slides up over the pinned meadow */}
-      <div className="bg-background relative z-10 -mt-10 rounded-t-[2.5rem] pt-6 shadow-[0_-24px_60px_-20px_rgba(10,25,12,0.45)] sm:-mt-14 sm:rounded-t-[3.5rem]">
+      <div className="meadow-sheet z-10 -mt-10 rounded-t-[2.5rem] pt-6 shadow-[0_-24px_60px_-20px_rgba(10,25,12,0.45)] sm:-mt-14 sm:rounded-t-[3.5rem]">
         <span aria-hidden className="bg-border mx-auto block h-1.5 w-14 rounded-full" />
         <Work />
         <About />
