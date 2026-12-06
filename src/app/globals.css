@@ -379,3 +379,11 @@ html {
   .live-dot, .caret, .animate-fade-in-blur { animation: none !important; opacity: 1 !important; filter: none !important; }
   .meadow-img { transition: none; }
 }
+
+/* inner page headers: a soft halo round the words so they stay readable over the picture */
+.page-hero-copy {
+  text-shadow: 0 1px 14px rgba(251, 248, 239, 0.75), 0 0 2px rgba(251, 248, 239, 0.5);
+}
+.dark .page-hero-copy {
+  text-shadow: 0 1px 14px rgba(5, 10, 7, 0.7), 0 0 2px rgba(5, 10, 7, 0.5);
+}

@@ -1,5 +1,5 @@
 import Container from '@/components/common/Container';
-import { Separator } from '@/components/ui/separator';
+import PageHero, { PageSheet } from '@/components/common/PageHero';
 import { generateMetadata as getMetadata } from '@/config/Meta';
 import { resumeConfig } from '@/config/Resume';
 import { Metadata } from 'next';
@@ -22,31 +22,32 @@ export const metadata: Metadata = {
 
 export default function ResumePage() {
   return (
-    <Container className="py-16">
-      <div className="space-y-8">
-        <div className="space-y-4 text-center">
-          <h1 className="text-4xl font-bold tracking-tight lg:text-5xl">
-            Résumé
-          </h1>
-          <p className="text-muted-foreground mx-auto max-w-2xl text-lg">
-            Experience, education and skills on one page.
-          </p>
-        </div>
-        <Separator />
-        <div className="mx-auto max-w-2xl">
-          {resumeConfig.url ? (
-            <iframe
-              src={resumeConfig.url}
-              title="Résumé"
-              className="shadow-soft min-h-screen w-full rounded-2xl border"
-            ></iframe>
-          ) : (
-            <p className="border-border text-muted-foreground rounded-2xl border border-dashed p-6 text-center font-mono text-sm">
-              [Placeholder] The résumé will be added here.
-            </p>
-          )}
-        </div>
-      </div>
-    </Container>
+    <main>
+      <PageHero
+        image="resume"
+        eyebrow="Résumé"
+        title="Résumé"
+        text="Experience, education and skills on one page."
+      />
+      <PageSheet>
+        <Container className="pt-8 pb-16">
+          <div className="space-y-8">
+            <div className="mx-auto max-w-2xl">
+              {resumeConfig.url ? (
+                <iframe
+                  src={resumeConfig.url}
+                  title="Résumé"
+                  className="shadow-soft min-h-screen w-full rounded-2xl border"
+                ></iframe>
+              ) : (
+                <p className="border-border text-muted-foreground rounded-2xl border border-dashed p-6 text-center font-mono text-sm">
+                  [Placeholder] The résumé will be added here.
+                </p>
+              )}
+            </div>
+          </div>
+        </Container>
+      </PageSheet>
+    </main>
   );
 }

@@ -2,6 +2,7 @@ import { BlogContent } from '@/components/blog/BlogContent';
 import { BlogList } from '@/components/blog/BlogList';
 import Container from '@/components/common/Container';
 import FontSizeControls from '@/components/common/FontSizeControls';
+import PageHero, { PageSheet } from '@/components/common/PageHero';
 import ArrowLeft from '@/components/svgs/ArrowLeft';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -75,58 +76,61 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const relatedPosts = await getRelatedPosts(slug, 3);
 
   return (
-    <>
-      <Container className="py-16">
-        <div className="space-y-12">
-          {/* Back Button */}
-          <div>
-            <Button
-              variant="ghost"
-              asChild
-              className="group"
-              track={{
-                name: 'button_click',
-                data: { buttonId: 'blog_back', section: 'blog_detail' },
-              }}
-            >
-              <Link href="/blog" className="flex items-center space-x-2">
-                <ArrowLeft className="size-4" />
-                <span>Back to Blog</span>
-              </Link>
-            </Button>
-          </div>
+    <main>
+      <PageHero image="blog" compact>
+        <Button
+          variant="ghost"
+          asChild
+          className="group bg-card/80 border-border shadow-soft rounded-full border backdrop-blur"
+          track={{
+            name: 'button_click',
+            data: { buttonId: 'blog_back', section: 'blog_detail' },
+          }}
+        >
+          <Link href="/blog" className="flex items-center space-x-2">
+            <ArrowLeft className="size-4" />
+            <span>Back to Blog</span>
+          </Link>
+        </Button>
+      </PageHero>
+      <PageSheet>
+        <Container className="pt-8 pb-16">
+          <div className="space-y-12">
+            {/* Blog Content */}
+            <BlogContent
+              frontmatter={post.frontmatter}
+              content={post.content}
+            />
 
-          {/* Blog Content */}
-          <BlogContent frontmatter={post.frontmatter} content={post.content} />
-
-          {/* Related Posts */}
-          {relatedPosts.length > 0 && (
-            <div className="space-y-6">
-              <Separator />
+            {/* Related Posts */}
+            {relatedPosts.length > 0 && (
               <div className="space-y-6">
-                <h2 className="text-2xl font-semibold">Related Posts</h2>
-                <BlogList posts={relatedPosts} />
+                <Separator />
+                <div className="space-y-6">
+                  <h2 className="text-2xl font-semibold">Related Posts</h2>
+                  <BlogList posts={relatedPosts} />
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Back to Blog CTA */}
-          <div className="text-center">
-            <Separator className="mb-8" />
-            <Button
-              asChild
-              size="lg"
-              track={{
-                name: 'button_click',
-                data: { buttonId: 'blog_view_all', section: 'blog_detail' },
-              }}
-            >
-              <Link href="/blog">View All Blogs</Link>
-            </Button>
+            {/* Back to Blog CTA */}
+            <div className="text-center">
+              <Separator className="mb-8" />
+              <Button
+                asChild
+                size="lg"
+                track={{
+                  name: 'button_click',
+                  data: { buttonId: 'blog_view_all', section: 'blog_detail' },
+                }}
+              >
+                <Link href="/blog">View All Blogs</Link>
+              </Button>
+            </div>
           </div>
-        </div>
-      </Container>
+        </Container>
+      </PageSheet>
       <FontSizeControls />
-    </>
+    </main>
   );
 }
