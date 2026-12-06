@@ -5,6 +5,13 @@ import { Project } from '@/types/project';
 export const projects: Project[] = [
   {
     title: 'Rasta',
+    visual: {
+      cover: 'rasta',
+      shots: [
+        { src: 'rasta-khoj', host: 'khoj-beta-five.vercel.app' },
+        { src: 'rasta-tastetrail', host: 'qloo-taste-concierge-silk.vercel.app' },
+      ],
+    },
     kind: 'One system, three parts',
     description:
       'A sourced knowledge graph of places and culture in India. An LLM pipeline builds it, a Go API serves it, and a tool-calling agent plans trips on top of it.',
@@ -47,6 +54,25 @@ export const projects: Project[] = [
   },
   {
     title: 'PromptLens',
+    visual: {
+      cover: 'promptlens',
+      tree: {
+        repo: 'keshav-const/promptlens',
+        lines: [
+          'backend/src/',
+          '  middlewares/',
+          '    quota.ts',
+          '    rateLimiter.ts',
+          '  services/',
+          '    billing.service.ts',
+          '    gemini.service.ts',
+          'extension/src/',
+          '  background/background.ts',
+          '  content/contentScript.ts',
+          'web/src/pages/',
+        ],
+      },
+    },
     kind: 'Chrome extension · metered API',
     description:
       'A Chrome extension that rewrites prompts inside ChatGPT and Gemini, backed by a metered Express API and a usage dashboard.',
@@ -65,6 +91,7 @@ export const projects: Project[] = [
   },
   {
     title: 'ScriptSmith',
+    visual: { cover: 'scriptsmith', shots: [{ src: 'scriptsmith', host: 'scriptsmith-two.vercel.app' }] },
     kind: 'AI code review tool',
     description:
       'A Monaco-based tool that analyses, rates, fixes and documents code with Gemini, running on serverless edge functions.',
@@ -83,6 +110,25 @@ export const projects: Project[] = [
   },
   {
     title: 'Lexi',
+    visual: {
+      cover: 'lexi',
+      tree: {
+        repo: 'keshav-const/Lexi',
+        lines: [
+          'backend/',
+          '  main.py',
+          '  routers/',
+          '    chat.py  drafts.py',
+          '    templates.py  upload.py',
+          '  services/',
+          '    document_parser.py',
+          '    gemini_service.py',
+          '    template_service.py',
+          '  prompts/',
+          'frontend/src/app/',
+        ],
+      },
+    },
     kind: 'Document AI service',
     description:
       'A FastAPI service that uses Gemini to turn legal documents into variable templates and drafts new ones through chat.',
@@ -100,6 +146,23 @@ export const projects: Project[] = [
   },
   {
     title: 'Pipeline Builder',
+    visual: {
+      cover: 'pipeline-builder',
+      tree: {
+        repo: 'keshav-const/VectorShift_assessment',
+        lines: [
+          'frontend/src/nodes/',
+          '  BaseNode.js',
+          '  inputNode.js  outputNode.js',
+          '  llmNode.js  textNode.js',
+          '  apiNode.js  filterNode.js',
+          '  conditionalNode.js',
+          '  mergerNode.js  noteNode.js',
+          'backend/',
+          '  main.py',
+        ],
+      },
+    },
     kind: 'Node editor · technical assessment',
     description:
       'A drag-and-drop pipeline editor in ReactFlow, with a FastAPI check that the graph is acyclic.',

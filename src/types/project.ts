@@ -9,8 +9,18 @@ export interface ProjectPart {
   live?: string;
 }
 
+// the picture on a project's card: a crop of the landscape (public/projects/cover-<cover>-*) with either
+// screenshots of the live site (public/projects/shot-<src>-*) or, with nothing live to show, the repository's
+// real folder layout drawn as an editor window
+export interface ProjectVisual {
+  cover: string;
+  shots?: { src: string; host: string }[];
+  tree?: { repo: string; lines: string[] };
+}
+
 export interface Project {
   title: string;
+  visual?: ProjectVisual;
   // one line, shown in lists
   description: string;
   // what it is in a few words, shown above the title

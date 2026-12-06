@@ -1,5 +1,5 @@
 import PageHero, { PageSheet } from '@/components/common/PageHero';
-import { ProjectList } from '@/components/projects/ProjectList';
+import { ProjectBrowser } from '@/components/projects/ProjectBrowser';
 import { generateMetadata as getMetadata } from '@/config/Meta';
 import { projects } from '@/config/Projects';
 import { Metadata } from 'next';
@@ -17,7 +17,7 @@ export default function ProjectsPage() {
       />
       <PageSheet className="px-4 pb-16">
         <div className="mx-auto max-w-5xl">
-          <ProjectList className="mt-8" projects={projects} leadFirst />
+          <ProjectBrowser projects={projects} />
         </div>
       </PageSheet>
     </main>
