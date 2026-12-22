@@ -1,10 +1,7 @@
 import { BlogContent } from '@/components/blog/BlogContent';
 import { BlogList } from '@/components/blog/BlogList';
-import Container from '@/components/common/Container';
 import FontSizeControls from '@/components/common/FontSizeControls';
-import PageHero, { PageSheet } from '@/components/common/PageHero';
-import ArrowLeft from '@/components/svgs/ArrowLeft';
-import { Button } from '@/components/ui/button';
+import { Page } from '@/components/os/Shell';
 import { Separator } from '@/components/ui/separator';
 import { siteConfig } from '@/config/Meta';
 import {
@@ -13,7 +10,6 @@ import {
   getRelatedPosts,
 } from '@/lib/blog';
 import { Metadata } from 'next';
-import { Link } from 'next-view-transitions';
 import { notFound } from 'next/navigation';
 
 interface BlogPostPageProps {
@@ -76,61 +72,16 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const relatedPosts = await getRelatedPosts(slug, 3);
 
   return (
-    <main>
-      <PageHero image="blog" compact>
-        <Button
-          variant="ghost"
-          asChild
-          className="group bg-card/80 border-border shadow-soft rounded-full border backdrop-blur"
-          track={{
-            name: 'button_click',
-            data: { buttonId: 'blog_back', section: 'blog_detail' },
-          }}
-        >
-          <Link href="/blog" className="flex items-center space-x-2">
-            <ArrowLeft className="size-4" />
-            <span>Back to Blog</span>
-          </Link>
-        </Button>
-      </PageHero>
-      <PageSheet>
-        <Container className="pt-8 pb-16">
-          <div className="space-y-12">
-            {/* Blog Content */}
-            <BlogContent
-              frontmatter={post.frontmatter}
-              content={post.content}
-            />
-
-            {/* Related Posts */}
-            {relatedPosts.length > 0 && (
-              <div className="space-y-6">
-                <Separator />
-                <div className="space-y-6">
-                  <h2 className="text-2xl font-semibold">Related Posts</h2>
-                  <BlogList posts={relatedPosts} />
-                </div>
-              </div>
-            )}
-
-            {/* Back to Blog CTA */}
-            <div className="text-center">
-              <Separator className="mb-8" />
-              <Button
-                asChild
-                size="lg"
-                track={{
-                  name: 'button_click',
-                  data: { buttonId: 'blog_view_all', section: 'blog_detail' },
-                }}
-              >
-                <Link href="/blog">View All Blogs</Link>
-              </Button>
-            </div>
-          </div>
-        </Container>
-      </PageSheet>
+    <Page>
+      <BlogContent frontmatter={post.frontmatter} content={post.content} />
+      {relatedPosts.length > 0 && (
+        <div className="mt-16 space-y-6">
+          <Separator />
+          <h2 className="text-muted-foreground font-mono text-[11.5px] tracking-[0.2em] uppercase">More notes</h2>
+          <BlogList posts={relatedPosts} />
+        </div>
+      )}
       <FontSizeControls />
-    </main>
+    </Page>
   );
 }

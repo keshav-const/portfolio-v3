@@ -1,57 +1,39 @@
-import Container from '@/components/common/Container';
-import PageHero, { PageSheet } from '@/components/common/PageHero';
-import { ExperienceList } from '@/components/experience/ExperienceList';
+import { Page, PageHead } from '@/components/os/Shell';
 import { experiences } from '@/config/Experience';
 import { generateMetadata as getMetadata } from '@/config/Meta';
 import { Metadata } from 'next';
-import { Robots } from 'next/dist/lib/metadata/types/metadata-types';
 
-export const metadata: Metadata = {
-  ...getMetadata('/work-experience'),
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
-    },
-  } as Robots,
-};
+export const metadata: Metadata = getMetadata('/work-experience');
 
 export default function WorkExperiencePage() {
   return (
-    <main>
-      <PageHero
-        image="work-experience"
-        eyebrow="Experience"
-        title="Work Experience"
-        text="My work experiences across different companies and roles."
-      />
-      <PageSheet>
-        <Container className="pt-8 pb-16">
-          <div className="space-y-8">
-            {/* Work Experiences */}
-            <div className="space-y-6">
-              <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-semibold">
-                  All Experiences
-                  {experiences.length > 0 && (
-                    <span className="text-muted-foreground ml-2 text-sm font-normal">
-                      ({experiences.length}{' '}
-                      {experiences.length === 1 ? 'experience' : 'experiences'})
-                    </span>
-                  )}
-                </h2>
+    <Page>
+      <PageHead eyebrow="Experience" title="Experience" lede="Where I have worked, what I did there, and what it changed." />
+      {experiences.length === 0 ? (
+        <p className="border-border text-muted-foreground border-[1.5px] border-dashed p-6 font-mono text-[13px]">
+          [Placeholder] Roles go here once the résumé is in.
+        </p>
+      ) : (
+        <ol className="border-border border-t-[1.5px]">
+          {experiences.map((e, i) => (
+            <li key={e.company + e.startDate} className="border-border grid grid-cols-[2.5rem_1fr] gap-x-4 border-b-[1.5px] py-8">
+              <span className="text-muted-foreground pt-1 font-mono text-[12px]">{String(i + 1).padStart(2, '0')}</span>
+              <div>
+                <p className="text-muted-foreground font-mono text-[11px] tracking-[0.18em] uppercase">
+                  {e.startDate} — {e.endDate} · {e.location}
+                </p>
+                <h2 className="serif mt-1 text-[2rem] leading-none tracking-tight">{e.company}</h2>
+                <p className="mt-2 font-mono text-[12.5px]">{e.position}</p>
+                <ul className="serif mt-4 space-y-2 text-[1.08rem] leading-relaxed">
+                  {e.description.map((d) => (
+                    <li key={d}>{d.replace(/\*/g, '')}</li>
+                  ))}
+                </ul>
               </div>
-
-              <ExperienceList experiences={experiences} />
-            </div>
-          </div>
-        </Container>
-      </PageSheet>
-    </main>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Page>
   );
 }
