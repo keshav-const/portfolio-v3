@@ -60,7 +60,7 @@ export function Files({ notes, place: initialPlace = 'projects' }: { notes: Note
         {
           key: 'viyat',
           name: 'Viyat',
-          what: 'A space game in the browser: fly between planets, land, walk, drive a rover and explore forts and amphitheatres. The wallpaper behind these windows is from it.',
+          what: 'A space game in the browser: fly between planets, land, walk, drive a rover and explore forts and amphitheatres. The wallpaper behind these windows is a photo taken in it.',
           href: '/viyat',
           external: 'https://viyat.vercel.app',
           meta: ['Three.js · WebGL', 'Play in the browser'],
