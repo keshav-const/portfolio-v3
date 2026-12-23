@@ -38,11 +38,12 @@ export const experiences: Experience[] = [
     website: '',
     technologies: [],
     description: [
-      'Own the partner incentives engine (Node.js, Supabase Postgres): cohort rules, campaign scheduling, coupons with two expiry dates, parent/child partner scoping, crons and an analytics control panel.',
-      'Cut lead-picker load time from about 4 minutes to 0.6 s by moving search and paging into Postgres instead of ~330 client round trips over ~38k leads.',
-      'Built an event-driven notification system with ~45 event types across universities, leads, loyalty, teams and admissions, with email templates and batching past the 1,000-user auth limit.',
-      'Built Guide, an AI assistant for partners (Mastra, Azure OpenAI, Hono, Langfuse): 19 tools, lead submission straight into the platform form, a pitch writer, and a 133-case eval suite graded by an LLM rubric.',
-      'Shipped a loyalty and multiplier programme, a scheduled-change queue for university data, three-level role access, payout-run bonuses and OTP login, across the admin CMS, the partner app and the lead service.',
+      'Main contributor to the partner-incentives admin platform: about 91k of 210k surviving lines on main, about 238 API routes and 93 SQL migrations, triggers and scripts.',
+      'Hardened payout runs against double payment: per-month ledger keys, invoice-exclusion checks and reconcile guards across loyalty, referral and incentive bonuses.',
+      'Fixed incentive eligibility that missed about 88% of leads, paged a pool 13× larger with results unchanged across all 11 live campaigns, and moved lead-picker search into Postgres (about 4 min to 0.6 s).',
+      'Built an outbox-based notification pipeline for about 45 event types: database triggers, idempotent dedupe keys, secret-guarded cron drains and batching past the 1,000-user auth cap.',
+      "Built the AI partner assistant's tool layer and pitch writer (Mastra, Azure OpenAI): 19 tools, role-gated finance data, and compliance checked in code so every number traces to a source fact.",
+      'Built a 133-case LLM eval harness (82% on the first baseline, p50 6.1 s), fixed token accounting that under-counted about 1,000×, and added per-partner daily token budgets.',
     ],
   },
   {
@@ -55,9 +56,9 @@ export const experiences: Experience[] = [
     website: '',
     technologies: [],
     description: [
-      'Scaffolded the university admin panel (Express 5, Supabase, React 19/Vite) and grew it into the admin CMS: universities, programmes, offers and loan partners, with bulk cloning and filters.',
-      'Added the security layer: super-admin and permission middleware, refresh tokens with silent renewal and idle logout, password reset and an audit log of admin edits.',
-      'Built the first incentives module, a CRM integration for referral duplicate checks and lead-state sync, and Supabase Storage for university assets.',
+      'Built the university admin panel from scratch (Express 5, Supabase, React 19), then added super-admin access control, token refresh with idle logout, and an audit log.',
+      'Stopped silent production row deletions by write-protecting shared catalog tables that another module was changing outside the audit log.',
+      'Built the first incentives engine (campaign builder, cohorts, partner rate caps, evaluator over a materialized view of leads) and a CRM integration for referral duplicate checks.',
     ],
   },
   {
