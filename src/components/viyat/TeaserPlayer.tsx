@@ -3,9 +3,9 @@
 import Image from 'next/image';
 import React, { useState } from 'react';
 
-const SRC = '/viyat/play/index.html';
+const SRC = 'https://viyat.vercel.app';
 
-// The teaser is a separate WebGL page. Nothing of it loads until the visitor presses Start,
+// The full game, from its own site. Nothing of it loads until the visitor presses Play,
 // so it never costs anything to people who are only reading the portfolio.
 export default function TeaserPlayer() {
   const [on, setOn] = useState(false);
@@ -14,9 +14,9 @@ export default function TeaserPlayer() {
       {on ? (
         <iframe
           src={SRC}
-          title="Viyat teaser"
+          title="Viyat"
           className="absolute inset-0 h-full w-full"
-          allow="fullscreen; autoplay"
+          allow="fullscreen; autoplay; gamepad; accelerometer; gyroscope"
           allowFullScreen
         />
       ) : (
@@ -36,10 +36,10 @@ export default function TeaserPlayer() {
                 onClick={() => setOn(true)}
                 className="bg-citrus rounded-full px-6 py-3.5 text-base font-semibold text-[#1b2a1f] shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7)] transition-transform hover:-translate-y-0.5"
               >
-                Start the teaser
+                ▶ Play Viyat
               </button>
               <a href={SRC} target="_blank" rel="noreferrer" className="text-sm text-[#e8eee9]/80 underline-offset-4 hover:underline">
-                or open it full screen ↗
+                or open it in its own tab ↗
               </a>
             </div>
           </div>

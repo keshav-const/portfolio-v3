@@ -121,6 +121,7 @@ export function Files({ notes, place: initialPlace = 'projects' }: { notes: Note
           ))}
         </div>
         <ul
+          key={place}
           role="listbox"
           aria-label={places.find((p) => p.id === place)?.label}
           tabIndex={0}
@@ -134,7 +135,7 @@ export function Files({ notes, place: initialPlace = 'projects' }: { notes: Note
               setSel((s) => Math.max(0, s - 1));
             } else if (e.key === 'Enter') openRow(cur);
           }}
-          className="min-h-0 flex-1 overflow-y-auto py-1 outline-none"
+          className="vos-swap min-h-0 flex-1 overflow-y-auto py-1 outline-none"
         >
           {list.length === 0 && <li className="px-4 py-6 text-[13px] text-[var(--vos-dim)]">Nothing here yet.</li>}
           {list.map((r, i) => (
@@ -145,7 +146,7 @@ export function Files({ notes, place: initialPlace = 'projects' }: { notes: Note
               aria-selected={i === sel}
               onClick={() => setSel(i)}
               onDoubleClick={() => openRow(r)}
-              className="vos-row mx-1.5 flex cursor-default items-center gap-3 rounded-md px-3 py-2 text-[13.5px]"
+              className="vos-row mx-1.5 flex items-center gap-3 rounded-md px-3 py-2 text-[13.5px]"
             >
               <Icon name={r.icon} size={16} className="shrink-0 opacity-80" />
               <span className="w-36 shrink-0 truncate font-semibold">{r.name}</span>

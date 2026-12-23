@@ -1,16 +1,48 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Icon, type IconName } from './icons';
 import { MENU_H, type Win as WinT } from './wm';
 
 /*
- * A Viyat OS window: a solid panel (no glass) with a title bar you drag, minimise and close buttons, and a
- * grip in the corner to resize. Double-clicking the title bar fills the desk, and again puts it back. On a
- * phone every window is a full-screen sheet with a back button instead.
+ * A Viyat OS window: a solid panel (no glass) with a title bar you drag, and minimise, fill and close buttons.
+ * Every edge and corner resizes it. Dragging it against the left or right edge of the screen snaps it to that
+ * half, against the menu bar fills the desk; double-clicking the title bar fills it too, and again puts it back.
+ * Closing shrinks it away, minimising sends it down into its dock button, and it comes back up out of it.
+ * On a phone every window is a full-screen sheet with a back button instead.
  */
+type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+type Snap = 'left' | 'right' | 'fill' | null;
+const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+const DOCK_H = 100; // room kept for the dock under a filled window
+
+// windows sent to the dock, so the next time they mount they rise out of it
+const tucked = new Set<string>();
+
+function dockDelta(id: string, el: HTMLElement | null) {
+  const btn = document.querySelector<HTMLElement>(`[data-dock="${id}"]`);
+  if (!btn || !el) return null;
+  const a = el.getBoundingClientRect(),
+    b = btn.getBoundingClientRect();
+  return {
+    x: b.left + b.width / 2 - (a.left + a.width / 2),
+    y: b.top + b.height / 2 - (a.top + a.height / 2),
+  };
+}
+
+function snapRect(s: Exclude<Snap, null>) {
+  const vw = window.innerWidth,
+    vh = window.innerHeight;
+  const top = MENU_H + 8,
+    h = vh - top - DOCK_H;
+  if (s === 'fill') return { x: 8, y: top, w: vw - 16, h };
+  const w = Math.round((vw - 24) / 2);
+  return { x: s === 'left' ? 8 : vw - w - 8, y: top, w, h };
+}
+
 export function Win({
+  id,
   title,
   icon,
   win,
@@ -27,6 +59,7 @@ export function Win({
   bodyClass = '',
   children,
 }: {
+  id: string;
   title: string;
   icon: IconName;
   win: WinT;
@@ -43,97 +76,290 @@ export function Win({
   bodyClass?: string;
   children: React.ReactNode;
 }) {
-  const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; mode: 'move' | 'size'; ow: number; oh: number } | null>(null);
+  const el = useRef<HTMLElement>(null);
+  const drag = useRef<{
+    sx: number;
+    sy: number;
+    o: Pick<WinT, 'x' | 'y' | 'w' | 'h'>;
+    mode: 'move' | Edge;
+  } | null>(null);
   const prev = useRef<Pick<WinT, 'x' | 'y' | 'w' | 'h'> | null>(null);
-  if (!win.open || win.min) return null;
+  const [snap, setSnap] = useState<Snap>(null);
+  const [leaving, setLeaving] = useState<'close' | 'min' | null>(null);
+  const [anim, setAnim] = useState<'open' | 'rise'>('open');
+  const [busy, setBusy] = useState(false); // dragging or resizing: no text selection, iframes ignore the pointer
+  const shown = win.open && !win.min;
 
-  const start = (mode: 'move' | 'size') => (e: React.PointerEvent) => {
-    if (mobile || e.pointerType === 'touch' || (e.target as HTMLElement).closest('button')) return;
-    drag.current = { sx: e.clientX, sy: e.clientY, ox: win.x, oy: win.y, ow: win.w, oh: win.h, mode };
+  // coming back from the dock: start at the dock button and grow into place
+  useLayoutEffect(() => {
+    if (!shown || mobile || !tucked.has(id)) return;
+    tucked.delete(id);
+    const d = dockDelta(id, el.current);
+    if (d && el.current) {
+      el.current.style.setProperty('--dx', `${d.x}px`);
+      el.current.style.setProperty('--dy', `${d.y}px`);
+      setAnim('rise');
+    }
+  }, [shown, mobile, id]);
+  useEffect(() => {
+    if (!shown) setLeaving(null);
+  }, [shown]);
+  // the dock asks for a tuck (pressing the button of the front window) so it animates like the minimise button
+  const leaveRef = useRef<(how: 'close' | 'min') => void>(() => {});
+  useEffect(() => {
+    const f = (e: Event) =>
+      (e as CustomEvent<string>).detail === id && leaveRef.current('min');
+    window.addEventListener('vos:tuck', f);
+    // an app can ask for its window to fill the desk (the game does when it starts)
+    const g = (e: Event) => (e as CustomEvent<string>).detail === id && fillRef.current(true);
+    window.addEventListener('vos:fill', g);
+    return () => {
+      window.removeEventListener('vos:tuck', f);
+      window.removeEventListener('vos:fill', g);
+    };
+  }, [id]);
+  const fillRef = useRef<(only?: boolean) => void>(() => {});
+
+  if (!shown) return null;
+
+  const reduced = () =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const leave = (how: 'close' | 'min') => {
+    if (mobile || reduced()) return how === 'close' ? onClose() : onMin();
+    if (how === 'min') {
+      const d = dockDelta(id, el.current);
+      if (d && el.current) {
+        el.current.style.setProperty('--dx', `${d.x}px`);
+        el.current.style.setProperty('--dy', `${d.y}px`);
+      }
+      tucked.add(id);
+    }
+    setLeaving(how);
+    setTimeout(how === 'close' ? onClose : onMin, how === 'close' ? 150 : 260);
+  };
+  leaveRef.current = leave;
+
+  const start = (mode: 'move' | Edge) => (e: React.PointerEvent) => {
+    if (mobile || e.button !== 0 || (e.target as HTMLElement).closest('button'))
+      return;
+    drag.current = {
+      sx: e.clientX,
+      sy: e.clientY,
+      o: { x: win.x, y: win.y, w: win.w, h: win.h },
+      mode,
+    };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    setBusy(true);
     e.preventDefault();
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
-    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    const vw = window.innerWidth,
+      vh = window.innerHeight;
+    const dx = e.clientX - d.sx,
+      dy = e.clientY - d.sy;
     if (d.mode === 'move') {
+      // dragging a filled or snapped window pulls it back to its old size, under the pointer
+      if (prev.current && Math.hypot(dx, dy) > 6) {
+        const p = prev.current;
+        prev.current = null;
+        const fx = (d.sx - d.o.x) / d.o.w;
+        d.o = { ...p, x: d.sx - fx * p.w, y: d.o.y };
+        onChange({ w: p.w, h: p.h });
+      }
       onChange({
-        x: Math.max(-d.ow + 120, Math.min(window.innerWidth - 120, d.ox + dx)),
-        y: Math.max(MENU_H, Math.min(window.innerHeight - 48, d.oy + dy)),
+        x: Math.max(-d.o.w + 120, Math.min(vw - 120, d.o.x + dx)),
+        y: Math.max(MENU_H, Math.min(vh - 48, d.o.y + dy)),
       });
-    } else {
-      onChange({
-        w: Math.max(minW, Math.min(window.innerWidth - win.x - 8, d.ow + dx)),
-        h: Math.max(minH, Math.min(window.innerHeight - win.y - 8, d.oh + dy)),
-      });
+      setSnap(
+        e.clientX <= 6
+          ? 'left'
+          : e.clientX >= vw - 6
+            ? 'right'
+            : e.clientY <= MENU_H + 4
+              ? 'fill'
+              : null,
+      );
+      return;
     }
+    let { x, y, w, h } = d.o;
+    const m = d.mode;
+    if (m.includes('e')) w = Math.max(minW, Math.min(vw - x - 4, d.o.w + dx));
+    if (m.includes('s')) h = Math.max(minH, Math.min(vh - y - 4, d.o.h + dy));
+    if (m.includes('w')) {
+      const nx = Math.max(0, Math.min(d.o.x + d.o.w - minW, d.o.x + dx));
+      w = d.o.w + (d.o.x - nx);
+      x = nx;
+    }
+    if (m.includes('n')) {
+      const ny = Math.max(MENU_H, Math.min(d.o.y + d.o.h - minH, d.o.y + dy));
+      h = d.o.h + (d.o.y - ny);
+      y = ny;
+    }
+    prev.current = null;
+    onChange({ x, y, w, h });
   };
-  const end = () => (drag.current = null);
-  const fill = () => {
+  const end = () => {
+    if (drag.current?.mode === 'move' && snap) {
+      prev.current = { ...drag.current.o, x: win.x, y: win.y };
+      onChange(snapRect(snap));
+    }
+    drag.current = null;
+    setSnap(null);
+    setBusy(false);
+  };
+  const fill = (only = false) => {
+    if (prev.current && only) return;
     if (prev.current) {
       onChange(prev.current);
       prev.current = null;
     } else {
       prev.current = { x: win.x, y: win.y, w: win.w, h: win.h };
-      onChange({ x: 8, y: MENU_H + 8, w: window.innerWidth - 16, h: window.innerHeight - MENU_H - 100 });
+      onChange(snapRect('fill'));
     }
   };
+  fillRef.current = fill;
+  const filled = Boolean(prev.current);
+
+  const cls =
+    leaving === 'close'
+      ? 'vos-leave'
+      : leaving === 'min'
+        ? 'vos-to-dock'
+        : anim === 'rise'
+          ? 'vos-from-dock'
+          : 'vos-open';
 
   return (
-    <section
-      role="dialog"
-      aria-label={title}
-      data-focused={focused}
-      onPointerDown={onFocus}
-      className={`vos-win vos-open flex flex-col ${mobile ? 'fixed inset-0 z-[60] rounded-none' : 'absolute'}`}
-      style={mobile ? undefined : { left: win.x, top: win.y, width: win.w, height: win.h, zIndex: win.z }}
-    >
-      <header
-        className="vos-title flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3 select-none"
-        onPointerDown={start('move')}
-        onPointerMove={move}
-        onPointerUp={end}
-        onDoubleClick={mobile ? undefined : fill}
-      >
-        {mobile && (
-          <button type="button" onClick={onClose} className="vos-tbtn -ml-2" aria-label={`Back from ${title}`}>
-            <Icon name="back" size={18} />
-          </button>
-        )}
-        <span className="text-[var(--vos-acc)]">
-          <Icon name={icon} size={16} />
-        </span>
-        <h2 className="truncate text-[13px] font-semibold">{title}</h2>
-        <div className="ml-auto flex items-center gap-1">
-          {tools}
-          {!mobile && (
-            <button type="button" onClick={onMin} className="vos-tbtn" aria-label={`Minimise ${title}`} title="Minimise to the dock">
-              <Icon name="min" size={14} />
-            </button>
-          )}
-          {!mobile && (
-            <button type="button" onClick={onClose} className="vos-tbtn vos-tclose" aria-label={`Close ${title}`} title="Close">
-              <Icon name="close" size={14} />
-            </button>
-          )}
-        </div>
-      </header>
-      <div className={`relative min-h-0 flex-1 ${bodyClass}`}>{children}</div>
-      {status && (
-        <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-[var(--vos-line)] px-3 font-mono text-[11px] text-[var(--vos-dim)]">
-          {status}
-        </footer>
-      )}
-      {!mobile && (
-        <span
+    <>
+      {snap && !mobile && (
+        <div
           aria-hidden
-          className="absolute right-0 bottom-0 size-4 cursor-nwse-resize"
-          onPointerDown={start('size')}
-          onPointerMove={move}
-          onPointerUp={end}
+          className="vos-snap fixed z-[45]"
+          style={{
+            left: snapRect(snap).x,
+            top: snapRect(snap).y,
+            width: snapRect(snap).w,
+            height: snapRect(snap).h,
+          }}
         />
       )}
-    </section>
+      <section
+        ref={el}
+        role="dialog"
+        aria-label={title}
+        data-focused={focused}
+        data-busy={busy}
+        onPointerDown={onFocus}
+        onAnimationEnd={(e) =>
+          e.target === e.currentTarget && anim === 'rise' && setAnim('open')
+        }
+        className={`vos-win ${cls} ${mobile ? 'fixed inset-0 z-[60] rounded-none' : 'absolute'} ${busy ? 'select-none' : ''}`}
+        style={
+          mobile
+            ? undefined
+            : {
+                left: win.x,
+                top: win.y,
+                width: win.w,
+                height: win.h,
+                zIndex: win.z,
+              }
+        }
+      >
+        {/* the frame clips its contents to the rounded corners; the resize edges sit just outside it */}
+        <div className="vos-win-in flex h-full flex-col">
+          <header
+            className="vos-title flex h-10 shrink-0 items-center gap-2 pr-1.5 pl-3 select-none"
+            onPointerDown={start('move')}
+            onPointerMove={move}
+            onPointerUp={end}
+            onPointerCancel={end}
+            onDoubleClick={mobile ? undefined : () => fill()}
+          >
+            {mobile && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="vos-tbtn -ml-2"
+                aria-label={`Back from ${title}`}
+              >
+                <Icon name="back" size={18} />
+              </button>
+            )}
+            <span className="text-[var(--vos-acc)]">
+              <Icon name={icon} size={16} />
+            </span>
+            <h2 className="truncate text-[13px] font-semibold">{title}</h2>
+            <div className="ml-auto flex items-center gap-1">
+              {tools}
+              {!mobile && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => leave('min')}
+                    className="vos-tbtn"
+                    aria-label={`Minimise ${title}`}
+                    title="Minimise to the dock"
+                  >
+                    <Icon name="min" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fill()}
+                    className="vos-tbtn"
+                    aria-label={
+                      filled
+                        ? `Restore ${title}`
+                        : `Fill the screen with ${title}`
+                    }
+                    title={filled ? 'Restore' : 'Fill the screen'}
+                  >
+                    <Icon name="max" size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => leave('close')}
+                    className="vos-tbtn vos-tclose"
+                    aria-label={`Close ${title}`}
+                    title="Close"
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </>
+              )}
+            </div>
+          </header>
+          <div className={`relative min-h-0 flex-1 ${bodyClass}`}>
+            {children}
+          </div>
+          {status && (
+            <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-[var(--vos-line)] px-3 font-mono text-[11px] text-[var(--vos-dim)]">
+              {status}
+            </footer>
+          )}
+        </div>
+        {!mobile && (
+          <>
+            {EDGES.map((d) => (
+              <span
+                key={d}
+                aria-hidden
+                className={`vos-edge vos-edge-${d}`}
+                onPointerDown={start(d)}
+                onPointerMove={move}
+                onPointerUp={end}
+                onPointerCancel={end}
+              />
+            ))}
+            <span
+              aria-hidden
+              className="vos-grip pointer-events-none absolute right-1 bottom-1"
+            />
+          </>
+        )}
+      </section>
+    </>
   );
 }

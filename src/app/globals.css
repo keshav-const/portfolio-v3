@@ -719,8 +719,11 @@ html {
   border: 1px solid var(--vos-line);
   border-radius: 12px;
   box-shadow: var(--vos-shadow);
-  overflow: hidden;
   user-select: text;
+}
+.vos-win-in {
+  overflow: hidden;
+  border-radius: inherit;
 }
 .vos-win[data-focused='false'] .vos-title {
   color: var(--vos-dim);
@@ -1008,5 +1011,216 @@ html {
   }
   .vos-dockbtn {
     transition: none;
+  }
+}
+
+/* ---------- Viyat OS: pointer, resizing, snapping, window motion ---------- */
+/* Tailwind 4 leaves buttons on the arrow cursor: everything you can press shows the hand */
+button:not(:disabled),
+[role='button'],
+[role='option'],
+[role='menuitem'],
+a[href],
+summary,
+label:has(> input[type='checkbox']),
+input[type='checkbox'],
+input[type='range'],
+select {
+  cursor: pointer;
+}
+.vos-edge {
+  position: absolute;
+  z-index: 5;
+}
+.vos-edge-n,
+.vos-edge-s {
+  left: 10px;
+  right: 10px;
+  height: 9px;
+  cursor: ns-resize;
+}
+.vos-edge-n {
+  top: -5px;
+}
+.vos-edge-s {
+  bottom: -5px;
+}
+.vos-edge-e,
+.vos-edge-w {
+  top: 10px;
+  bottom: 10px;
+  width: 9px;
+  cursor: ew-resize;
+}
+.vos-edge-e {
+  right: -5px;
+}
+.vos-edge-w {
+  left: -5px;
+}
+.vos-edge-ne,
+.vos-edge-nw,
+.vos-edge-se,
+.vos-edge-sw {
+  width: 18px;
+  height: 18px;
+}
+.vos-edge-ne {
+  top: -5px;
+  right: -5px;
+  cursor: nesw-resize;
+}
+.vos-edge-sw {
+  bottom: -5px;
+  left: -5px;
+  cursor: nesw-resize;
+}
+.vos-edge-nw {
+  top: -5px;
+  left: -5px;
+  cursor: nwse-resize;
+}
+.vos-edge-se {
+  bottom: -5px;
+  right: -5px;
+  cursor: nwse-resize;
+}
+/* three short diagonal strokes in the corner, so it is plain that the window resizes */
+.vos-grip {
+  width: 11px;
+  height: 11px;
+  background: linear-gradient(135deg, transparent 0 46%, var(--vos-dim) 46% 54%, transparent 54% 64%, var(--vos-dim) 64% 72%, transparent 72% 82%, var(--vos-dim) 82% 90%, transparent 90%);
+  opacity: 0.7;
+}
+.vos-win[data-busy='true'] iframe,
+.vos-win[data-busy='true'] object {
+  pointer-events: none;
+}
+.vos-snap {
+  border-radius: 12px;
+  border: 2px solid var(--vos-acc);
+  background: color-mix(in srgb, var(--vos-acc) 14%, transparent);
+  animation: vos-fade 120ms ease-out;
+}
+.vos-leave {
+  animation: vos-shut 150ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+.vos-to-dock {
+  animation: vos-tuck 260ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  pointer-events: none;
+}
+.vos-from-dock {
+  animation: vos-untuck 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes vos-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vos-shut {
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes vos-tuck {
+  to {
+    opacity: 0;
+    transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.08);
+  }
+}
+@keyframes vos-untuck {
+  from {
+    opacity: 0;
+    transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.08);
+  }
+}
+/* the dock button gives a small hop when it opens something */
+.vos-dockbtn:active {
+  transform: translateY(-1px) scale(0.94);
+}
+/* content that changes inside a window (a new folder in Files, a new tab) fades in */
+.vos-swap {
+  animation: vos-swap 200ms ease-out;
+}
+@keyframes vos-swap {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+/* the two wallpapers cross-fade when dusk turns to day */
+.vos-wall {
+  transition: opacity 700ms ease;
+}
+/* the right-click menu on the desk */
+.vos-ctx {
+  animation: vos-fade 90ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vos-leave,
+  .vos-to-dock,
+  .vos-from-dock,
+  .vos-swap,
+  .vos-snap,
+  .vos-ctx {
+    animation: none;
+  }
+  .vos-wall {
+    transition: none;
+  }
+}
+
+/* ---------- Viyat OS page changes (Transit.tsx) ---------- */
+.vos-transit {
+  background: var(--vos-panel, #1b120d);
+  animation: vos-sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  font-family: var(--font-ui), system-ui, sans-serif;
+}
+.vos-transit-card {
+  animation: vos-card-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vos-transit-out {
+  animation: vos-sheet-out 380ms cubic-bezier(0.6, 0, 0.3, 1) forwards;
+}
+.vos-transit-bar {
+  animation: vos-load 420ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+/* the page underneath settles in from slightly below as the sheet lifts */
+.vos-arrive main,
+.vos-arrive .vos {
+  animation: vos-swap 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes vos-sheet-in {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@keyframes vos-sheet-out {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes vos-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vos-transit,
+  .vos-transit-card,
+  .vos-transit-out,
+  .vos-transit-bar,
+  .vos-arrive main,
+  .vos-arrive .vos {
+    animation: none;
   }
 }

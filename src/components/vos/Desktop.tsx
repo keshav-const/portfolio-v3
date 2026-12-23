@@ -89,6 +89,12 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
   const [snd, setSnd] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
+  const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
+  const [dayIn, setDayIn] = useState(false); // the day photo has loaded and can fade in
+  // the theme is only known in the browser: until then render as dusk, which the server also rendered
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const day = mounted && resolvedTheme === 'light';
 
   useEffect(() => {
     setSnd(soundState().on);
@@ -102,7 +108,10 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         e.preventDefault();
         wm.open('terminal');
       }
-      if (e.key === 'Escape') setMenu(false);
+      if (e.key === 'Escape') {
+        setMenu(false);
+        setCtx(null);
+      }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
@@ -143,6 +152,15 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
       }}
       onPointerDown={(e) => {
         if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('vos-wall')) setPicked(null);
+        if (!(e.target as HTMLElement).closest('.vos-ctx')) setCtx(null);
+      }}
+      onContextMenu={(e) => {
+        // the desk's own menu on the wallpaper; inside windows the browser's menu stays (copying text, links)
+        const t = e.target as HTMLElement;
+        if (mobile || t.closest('.vos-win, .vos-bar, .vos-dock, a, input, textarea')) return;
+        e.preventDefault();
+        play('click');
+        setCtx({ x: Math.min(e.clientX, window.innerWidth - 236), y: Math.max(40, Math.min(e.clientY, window.innerHeight - 340)) });
       }}
     >
       <Boot />
@@ -159,6 +177,25 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
           className="vos-wall absolute inset-0 h-full w-full object-cover object-[50%_40%] md:object-[50%_45%]"
         />
       </picture>
+      {/* day: the same field and fort under a midday sky, loaded only once someone turns to day, then faded in */}
+      {day && (
+        <picture>
+          <source
+            type="image/webp"
+            srcSet="/os/wall-day-1280.webp 1280w, /os/wall-day-1920.webp 1920w, /os/wall-day-2560.webp 2560w, /os/wall-day-3840.webp 3840w"
+            sizes="100vw"
+          />
+          <img
+            src="/os/wall-day-1920.jpg"
+            alt=""
+            onLoad={() => setDayIn(true)}
+            ref={(im) => {
+              if (im?.complete && im.naturalWidth) setDayIn(true);
+            }}
+            className={`vos-wall absolute inset-0 h-full w-full object-cover object-[50%_40%] md:object-[50%_45%] ${dayIn ? 'opacity-100' : 'opacity-0'}`}
+          />
+        </picture>
+      )}
 
       {/* menu bar */}
       <header className="vos-bar absolute inset-x-0 top-0 z-[50] flex h-[34px] items-center gap-1 px-2 text-[13px]">
@@ -213,13 +250,13 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
           </button>
           <button
             type="button"
-            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            onClick={() => setTheme(day ? 'dark' : 'light')}
             className="vos-mbtn flex items-center gap-1.5"
             aria-label="Switch between dusk and day"
           >
-            <Icon name={resolvedTheme === 'light' ? 'sun' : 'moon'} size={15} />
+            <Icon name={day ? 'sun' : 'moon'} size={15} />
             <span className="hidden sm:inline" suppressHydrationWarning>
-              {resolvedTheme === 'light' ? 'Day' : 'Dusk'}
+              {day ? 'Day' : 'Dusk'}
             </span>
           </button>
           <span className="px-2">
@@ -230,7 +267,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
 
       {/* the name on the sky: kept short so it stays in the clear sky above the trees */}
       <section className="vos-hero absolute top-[calc(34px+5vh)] left-[clamp(20px,5vw,80px)] z-[2] max-w-[88vw]">
-        <p className="font-mono text-[11px] tracking-[0.16em] text-[#3a1d12] sm:text-[11.5px]">EKATVA · THE FORT FIELD · DUSK</p>
+        <p className="font-mono text-[11px] tracking-[0.16em] text-[#3a1d12] sm:text-[11.5px]"><span suppressHydrationWarning>EKATVA · THE FORT FIELD · {day ? 'MIDDAY' : 'DUSK'}</span></p>
         <h1 className="mt-2.5 text-[clamp(40px,5.2vw,84px)] leading-[0.98] font-bold tracking-[-0.025em] text-[#24130c] [font-family:var(--font-display)] sm:whitespace-nowrap">
           {heroConfig.name}
         </h1>
@@ -313,6 +350,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
           .map((id) => (
             <Win
               key={id}
+              id={id}
               title={APPS[id].title}
               icon={APPS[id].icon}
               win={wins[id]}
@@ -329,6 +367,38 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
             </Win>
           ))}
 
+      {/* right-click on the desk */}
+      {ctx && (
+        <div role="menu" className="vos-menu vos-ctx absolute z-[70] w-56 py-1.5" style={{ left: ctx.x, top: ctx.y }} onClick={() => setCtx(null)}>
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('terminal')}>
+            New Terminal <kbd className="float-right font-mono text-[11px] opacity-60">⌘K</kbd>
+          </button>
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('files')}>
+            Open Files
+          </button>
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('viyat')}>
+            Play Viyat
+          </button>
+          <hr className="my-1 border-[var(--vos-line)]" />
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => setTheme(day ? 'dark' : 'light')}>
+            {day ? 'Turn to dusk' : 'Turn to day'}
+          </button>
+          <button role="menuitem" type="button" className="vos-mi" onClick={wm.reset}>
+            Put windows back
+          </button>
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.closeAll()}>
+            Close every window
+          </button>
+          <hr className="my-1 border-[var(--vos-line)]" />
+          <a role="menuitem" href={resumeConfig.url} download="Keshav-Laddha-Resume.pdf" className="vos-mi">
+            Download résumé
+          </a>
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('settings')}>
+            Settings…
+          </button>
+        </div>
+      )}
+
       {/* dock */}
       {!mobile && (
         <nav aria-label="Dock" className="vos-dock absolute bottom-4 left-1/2 z-[40] flex h-[66px] -translate-x-1/2 items-center gap-1.5 px-2.5">
@@ -339,7 +409,13 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
               <button
                 key={id}
                 type="button"
-                onClick={() => wm.toggle(id)}
+                onClick={() => {
+                  const w = wins?.[id];
+                  // the front window tucks into its button (animated by the window itself); anything else comes forward
+                  if (w?.open && !w.min && focus === id && !mobile) window.dispatchEvent(new CustomEvent('vos:tuck', { detail: id }));
+                  else wm.open(id);
+                }}
+                data-dock={id}
                 aria-label={`${APPS[id].title}${wins?.[id].open ? ' (open)' : ''}`}
                 className="vos-dockbtn group relative"
                 data-on={Boolean(wins?.[id].open)}

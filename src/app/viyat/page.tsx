@@ -13,16 +13,16 @@ export default function ViyatPage() {
         <PageHead
           eyebrow="Off the clock"
           title="Viyat"
-          lede="A space game I'm building in the browser with Three.js. This is a short teaser: start at Mission Control, then pick a planet to fly over to it and orbit it. Landing, the rover and exploring on foot are in the full game, which comes later."
+          lede="A space game I'm building in the browser with Three.js. This is the whole game: pick a vessel at Mission Control, fly to a planet, send the lander down, then walk or drive the rover across it."
         />
       </div>
       <div className="win overflow-hidden">
         <TeaserPlayer />
       </div>
       <ul className="text-muted-foreground mt-6 grid gap-x-8 gap-y-2 font-mono text-[12.5px] sm:grid-cols-3">
-        <li>Drag to look around, scroll or pinch to zoom.</li>
-        <li>Pick a destination from the bar at the bottom.</li>
-        <li>Works on phones; graphics adjust to your device.</li>
+        <li>Press ? (or F1) in the game for every control.</li>
+        <li>A gamepad works on the surfaces.</li>
+        <li>On a phone the touch controls appear with the first touch.</li>
       </ul>
     </Page>
   );

@@ -34,7 +34,7 @@ export const APPS: Record<AppId, { title: string; icon: AppId | 'logo' }> = {
 };
 
 export const MENU_H = 34;
-const KEY = 'vos-wins-v1';
+const KEY = 'vos-wins-v2'; // v2: the Viyat window grew to hold the game
 
 function initial(vw: number, vh: number): Wins {
   const top = MENU_H + 16;
@@ -54,7 +54,8 @@ function initial(vw: number, vh: number): Wins {
     resume: c(640, 820, vw - 700, top),
     mail: c(520, 600, Math.round(vw / 2 - 260), top + 20),
     about: c(580, 600, Math.round(vw / 2 - 290), top + 10),
-    viyat: c(540, 440, Math.round(vw / 2 - 270), top + 60),
+    // the game plays inside this window, so it starts large
+    viyat: c(Math.round(vw * 0.62), Math.round(vh * 0.68), Math.round(vw * 0.19), top + 20),
     settings: c(460, 460, vw - 520, top + 40),
   };
 }
@@ -156,6 +157,17 @@ export function useWindows() {
     [wins, focus, minimise, open],
   );
 
+  const closeAll = useCallback(() => {
+    play('close');
+    setWins((ws) => {
+      if (!ws) return ws;
+      const out = { ...ws };
+      for (const id of Object.keys(out) as AppId[]) out[id] = { ...out[id], open: false, min: false };
+      return out;
+    });
+    setFocus(null);
+  }, []);
+
   const reset = useCallback(() => {
     try {
       sessionStorage.removeItem(KEY);
@@ -165,5 +177,5 @@ export function useWindows() {
     setFocus(w.files.open ? 'files' : null);
   }, []);
 
-  return { wins, focus, set, raise, open, close, minimise, toggle, reset };
+  return { wins, focus, set, raise, open, close, minimise, toggle, reset, closeAll };
 }

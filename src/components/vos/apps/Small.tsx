@@ -6,7 +6,7 @@ import { experiences } from '@/config/Experience';
 import { heroConfig, socialLinks } from '@/config/Hero';
 import { resumeConfig } from '@/config/Resume';
 import { useTheme } from 'next-themes';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../icons';
 import { onSound, play, setSound, soundState } from '../sound';
@@ -126,27 +126,57 @@ export function About() {
   );
 }
 
-/* Viyat: the game behind the wallpaper. */
+/* Viyat: the game behind the wallpaper, playable right here. Nothing of it loads until Play is pressed. */
+export const GAME_URL = 'https://viyat.vercel.app';
+
 export function Viyat() {
-  const go = useGo();
+  const box = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(false);
+  const full = () => box.current?.requestFullscreen?.().catch(() => {});
+  const start = () => {
+    play('open');
+    setOn(true);
+    // the game's own panels want room: the window fills the desk when it starts
+    window.dispatchEvent(new CustomEvent('vos:fill', { detail: 'viyat' }));
+  };
   return (
     <div className="flex h-full flex-col">
-      <picture className="block min-h-0 flex-1 overflow-hidden">
-        <source type="image/webp" srcSet="/os/wall-1280.webp" />
-        <img src="/os/wall-1920.jpg" alt="The astronaut in the field below the fort on Ekatva at dusk" className="h-full w-full object-cover object-[50%_40%]" />
-      </picture>
-      <div className="shrink-0 space-y-2 border-t border-[var(--vos-line)] p-4">
-        <p className="text-[14px] leading-relaxed">
-          <b className="font-semibold">Viyat</b> is a space game I&apos;m building for the browser: fly between planets, land, walk and drive, explore a Rajput hill fort and an open-air theatre. This wallpaper is a photo taken in it.
+      <div ref={box} className="relative min-h-0 flex-1 bg-[#0b0806]">
+        {on ? (
+          <iframe
+            src={GAME_URL}
+            title="Viyat"
+            className="absolute inset-0 h-full w-full border-0"
+            allow="fullscreen; autoplay; gamepad; accelerometer; gyroscope"
+            allowFullScreen
+          />
+        ) : (
+          <>
+            <picture className="absolute inset-0">
+              <source type="image/webp" srcSet="/os/wall-1280.webp" />
+              <img src="/os/wall-1920.jpg" alt="The astronaut in the field below the fort on Ekatva at dusk" className="h-full w-full object-cover object-[50%_40%]" />
+            </picture>
+            <div className="absolute inset-0 grid place-items-center bg-[#0b0806]/35">
+              <button type="button" onClick={start} className="vos-btn vos-btn-acc min-h-12 px-6 text-[15px]">
+                ▶ Play Viyat
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-[var(--vos-line)] px-4 py-2.5">
+        <p className="min-w-0 flex-1 text-[13px] leading-snug text-[var(--vos-dim2)]">
+          <b className="font-semibold text-[var(--vos-ink)]">Viyat</b>: a space game I&apos;m building for the browser. Fly between planets, land, walk and drive. The wallpaper is a photo taken in it.
+          {on && ' Press ? in the game for the controls.'}
         </p>
-        <div className="flex flex-wrap gap-2">
-          <a href="https://viyat.vercel.app" target="_blank" rel="noreferrer" className="vos-btn vos-btn-acc">
-            Play Viyat ↗
-          </a>
-          <button type="button" className="vos-btn" onClick={() => go('/viyat')}>
-            Watch the trailer
+        {on && (
+          <button type="button" onClick={full} className="vos-btn vos-btn-acc">
+            <Icon name="max" size={14} /> Full screen
           </button>
-        </div>
+        )}
+        <a href={GAME_URL} target="_blank" rel="noreferrer" className="vos-btn">
+          Open in a new tab ↗
+        </a>
       </div>
     </div>
   );
