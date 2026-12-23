@@ -2,7 +2,10 @@
  * Hero: everything shown in the first screen of the home page.
  * Items marked PLACEHOLDER are waiting for the résumé and must be checked before launch.
  */
+import Code from '@/components/svgs/Code';
 import Github from '@/components/svgs/Github';
+import LinkedIn from '@/components/svgs/LinkedIn';
+import Mail from '@/components/svgs/Mail';
 
 export const heroConfig = {
   name: 'Keshav Laddha',
@@ -19,7 +22,7 @@ export const heroConfig = {
   },
 
   // the main stack, used by the chat assistant and the About section
-  stack: ['Python', 'TypeScript', 'Go', 'LLM APIs', 'RAG', 'Node.js', 'PostgreSQL', 'Redis', 'Next.js'],
+  stack: ['Python', 'TypeScript', 'Go', 'LLM APIs', 'Node.js', 'PostgreSQL', 'Redis', 'Next.js'],
 
   buttons: [
     { variant: 'default', text: 'See my work', href: '/#work' },
@@ -36,7 +39,7 @@ export const heroConfig = {
 
 export const socialLinks = [
   { name: 'GitHub', href: 'https://github.com/keshav-const', icon: <Github /> },
-  // PLACEHOLDER: add LinkedIn, X and email once confirmed, e.g.
-  // { name: 'LinkedIn', href: 'https://www.linkedin.com/in/…', icon: <LinkedIn /> },
-  // { name: 'Email', href: 'mailto:…', icon: <Mail /> },
+  { name: 'LinkedIn', href: 'https://www.linkedin.com/in/keshav-laddha-523473322/', icon: <LinkedIn /> },
+  { name: 'Email', href: 'mailto:keshavladdha005@gmail.com', icon: <Mail /> },
+  { name: 'LeetCode', href: 'https://leetcode.com/u/contsellator', icon: <Code /> },
 ];

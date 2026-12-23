@@ -1,4 +1,4 @@
-// PLACEHOLDER: put the résumé PDF in /public (e.g. /resume.pdf) or a Google Drive "preview" link here.
+// The public résumé (no phone number), made from the LaTeX source in Downloads/resume-2026.
 export const resumeConfig = {
-  url: '' as string,
+  url: '/resume/keshav-laddha-resume.pdf' as string,
 };
