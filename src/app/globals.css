@@ -1224,3 +1224,65 @@ select {
     animation: none;
   }
 }
+
+/* ---------- Viyat OS: notifications, wallpaper drift, focus ---------- */
+.vos-toast {
+  background: var(--vos-panel);
+  border: 1px solid var(--vos-line);
+  border-radius: 12px;
+  box-shadow: var(--vos-shadow);
+  color: var(--vos-ink);
+  animation: vos-toast-in 320ms cubic-bezier(0.2, 0.9, 0.25, 1.05);
+}
+.vos-toast-out {
+  animation: vos-toast-out 260ms ease-in forwards;
+}
+@keyframes vos-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.98);
+  }
+}
+@keyframes vos-toast-out {
+  to {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+/* the wallpaper drifts a few pixels against the pointer, like looking out across the field */
+.vos-wall {
+  transform: scale(1.035) translate3d(var(--px, 0px), var(--py, 0px), 0);
+  transition:
+    opacity 700ms ease,
+    transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
+}
+.vos-hero {
+  transform: translate3d(calc(var(--px, 0px) * -0.5), calc(var(--py, 0px) * -0.5), 0);
+  transition: transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* the window in front lifts; the others settle back a little */
+.vos-win {
+  transition: box-shadow 180ms ease, filter 180ms ease;
+}
+.vos-win[data-focused='false'] {
+  box-shadow: 0 10px 30px rgba(10, 5, 2, 0.35);
+  filter: saturate(0.9) brightness(0.97);
+}
+.vos-win[data-focused='true'] {
+  border-color: color-mix(in srgb, var(--vos-acc) 35%, var(--vos-line));
+}
+.vos-from-dock {
+  animation: vos-untuck 340ms cubic-bezier(0.2, 0.9, 0.25, 1.04);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vos-toast,
+  .vos-toast-out {
+    animation: none;
+  }
+  .vos-wall,
+  .vos-hero {
+    transform: none;
+    transition: none;
+  }
+}

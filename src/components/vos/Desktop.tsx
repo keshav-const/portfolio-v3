@@ -5,20 +5,31 @@ import { resumeConfig } from '@/config/Resume';
 import { useTheme } from 'next-themes';
 import React, { useEffect, useState } from 'react';
 
-import { About, Mail, Resume, Settings, Viyat } from './apps/Small';
+import { Toasts } from './Toasts';
+import { Win, launchFrom } from './Win';
 import { Files, type NotePreview } from './apps/Files';
+import { About, Mail, Resume, Settings, Viyat } from './apps/Small';
 import { Terminal } from './apps/Terminal';
 import { Icon, type IconName } from './icons';
 import { onSound, play, setSound, soundState } from './sound';
+import { toast } from './toast';
 import { APPS, type AppId, useWindows } from './wm';
-import { Win } from './Win';
 
 /*
  * Viyat OS: the home page. The wallpaper is a photo taken in Viyat (the astronaut in the field below the fort
  * on Ekatva, at dusk). The name sits on the sky; the work opens in windows; the dock and the menu bar start
  * the apps. On a phone the apps are a grid of icons and each opens as a full-screen sheet.
  */
-const DOCK: (AppId | '|')[] = ['files', 'terminal', 'resume', 'mail', 'about', '|', 'viyat', 'settings'];
+const DOCK: (AppId | '|')[] = [
+  'files',
+  'terminal',
+  'resume',
+  'mail',
+  'about',
+  '|',
+  'viyat',
+  'settings',
+];
 
 function useMobile() {
   const [m, setM] = useState(false);
@@ -36,7 +47,17 @@ function Clock() {
   const [t, setT] = useState('');
   useEffect(() => {
     const f = () =>
-      setT(new Date().toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', ''));
+      setT(
+        new Date()
+          .toLocaleString('en-GB', {
+            weekday: 'short',
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+          .replace(',', ''),
+      );
     f();
     const i = setInterval(f, 15000);
     return () => clearInterval(i);
@@ -52,7 +73,8 @@ function Boot() {
       seen = sessionStorage.getItem('vos-booted') === '1';
       sessionStorage.setItem('vos-booted', '1');
     } catch {}
-    if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return;
     setS('on');
     const a = setTimeout(() => setS('out'), 1100);
     const b = setTimeout(() => setS('off'), 1500);
@@ -68,7 +90,10 @@ function Boot() {
   }, []);
   if (s === 'off') return null;
   return (
-    <div aria-hidden className={`vos-boot fixed inset-0 z-[90] grid place-items-center ${s === 'out' ? 'vos-boot-out' : ''}`}>
+    <div
+      aria-hidden
+      className={`vos-boot fixed inset-0 z-[90] grid place-items-center ${s === 'out' ? 'vos-boot-out' : ''}`}
+    >
       <div className="flex flex-col items-center gap-5">
         <span className="text-[#f0a43a]">
           <Icon name="logo" size={56} strokeWidth={1.3} />
@@ -95,10 +120,74 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const day = mounted && resolvedTheme === 'light';
+  const turn = () => {
+    setTheme(day ? 'dark' : 'light');
+    toast({
+      title: day ? 'Dusk on Ekatva' : 'Midday on Ekatva',
+      body: day
+        ? 'The sun is going down behind the fort.'
+        : 'The sun is up over the fort field.',
+      icon: day ? 'moon' : 'sun',
+    });
+  };
 
   useEffect(() => {
     setSnd(soundState().on);
     return onSound(() => setSnd(soundState().on));
+  }, []);
+
+  // a first note after the boot screen, once a session, saying how the desk works
+  useEffect(() => {
+    if (mobile) return;
+    let seen = false;
+    try {
+      seen = sessionStorage.getItem('vos-hello') === '1';
+      sessionStorage.setItem('vos-hello', '1');
+    } catch {}
+    if (seen) return;
+    const t = setTimeout(
+      () =>
+        toast({
+          title: 'Welcome to Viyat OS',
+          body: 'Drag windows by the title, pull any edge to resize, push one against a side to snap it. Right-click the desk for more.',
+          action: {
+            label: 'Open the Terminal  ⌘K',
+            run: () => wm.open('terminal'),
+          },
+        }),
+      1900,
+    );
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mobile]);
+
+  // the wallpaper drifts against the pointer (fine pointers only, not with reduced motion)
+  useEffect(() => {
+    if (
+      !window.matchMedia('(pointer: fine)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return;
+    let raf = 0;
+    const f = (e: PointerEvent) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const r = document.documentElement;
+        r.style.setProperty(
+          '--px',
+          `${(e.clientX / window.innerWidth - 0.5) * -14}px`,
+        );
+        r.style.setProperty(
+          '--py',
+          `${(e.clientY / window.innerHeight - 0.5) * -9}px`,
+        );
+      });
+    };
+    window.addEventListener('pointermove', f);
+    return () => {
+      window.removeEventListener('pointermove', f);
+      cancelAnimationFrame(raf);
+    };
   }, []);
 
   // ⌘K / Ctrl+K opens the Terminal from anywhere on the desk
@@ -123,7 +212,9 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
       case 'files':
         return <Files notes={notes} />;
       case 'terminal':
-        return <Terminal openApp={wm.open} closeSelf={() => wm.close('terminal')} />;
+        return (
+          <Terminal openApp={wm.open} closeSelf={() => wm.close('terminal')} />
+        );
       case 'resume':
         return <Resume mobile={mobile} />;
       case 'mail':
@@ -137,10 +228,32 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
     }
   };
 
-  const icons: { key: string; label: string; icon: IconName; open: () => void; file?: boolean }[] = [
-    { key: 'resume', label: 'Résumé.pdf', icon: 'resume', open: () => wm.open('resume'), file: true },
-    { key: 'files', label: 'Projects', icon: 'files', open: () => wm.open('files') },
-    { key: 'viyat', label: 'Viyat', icon: 'viyat', open: () => wm.open('viyat') },
+  const icons: {
+    key: string;
+    label: string;
+    icon: IconName;
+    open: () => void;
+    file?: boolean;
+  }[] = [
+    {
+      key: 'resume',
+      label: 'Résumé.pdf',
+      icon: 'resume',
+      open: () => wm.open('resume'),
+      file: true,
+    },
+    {
+      key: 'files',
+      label: 'Projects',
+      icon: 'files',
+      open: () => wm.open('files'),
+    },
+    {
+      key: 'viyat',
+      label: 'Viyat',
+      icon: 'viyat',
+      open: () => wm.open('viyat'),
+    },
   ];
 
   return (
@@ -148,19 +261,31 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
       className="vos fixed inset-0 overflow-hidden select-none"
       onPointerDownCapture={(e) => {
         const t = e.target as HTMLElement;
-        if (t.closest('button, a, [role=option], input[type=checkbox]')) play('click');
+        if (t.closest('button, a, [role=option], input[type=checkbox]'))
+          play('click');
       }}
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('vos-wall')) setPicked(null);
+        if (
+          e.target === e.currentTarget ||
+          (e.target as HTMLElement).classList.contains('vos-wall')
+        )
+          setPicked(null);
         if (!(e.target as HTMLElement).closest('.vos-ctx')) setCtx(null);
       }}
       onContextMenu={(e) => {
         // the desk's own menu on the wallpaper; inside windows the browser's menu stays (copying text, links)
         const t = e.target as HTMLElement;
-        if (mobile || t.closest('.vos-win, .vos-bar, .vos-dock, a, input, textarea')) return;
+        if (
+          mobile ||
+          t.closest('.vos-win, .vos-bar, .vos-dock, a, input, textarea')
+        )
+          return;
         e.preventDefault();
         play('click');
-        setCtx({ x: Math.min(e.clientX, window.innerWidth - 236), y: Math.max(40, Math.min(e.clientY, window.innerHeight - 340)) });
+        setCtx({
+          x: Math.min(e.clientX, window.innerWidth - 236),
+          y: Math.max(40, Math.min(e.clientY, window.innerHeight - 340)),
+        });
       }}
     >
       <Boot />
@@ -200,25 +325,55 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
       {/* menu bar */}
       <header className="vos-bar absolute inset-x-0 top-0 z-[50] flex h-[34px] items-center gap-1 px-2 text-[13px]">
         <div className="relative">
-          <button type="button" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu" className="vos-mbtn flex items-center gap-2 font-semibold">
+          <button
+            type="button"
+            onClick={() => setMenu((m) => !m)}
+            aria-expanded={menu}
+            aria-haspopup="menu"
+            className="vos-mbtn flex items-center gap-2 font-semibold"
+          >
             <span className="text-[var(--vos-acc)]">
               <Icon name="logo" size={17} />
             </span>
             Viyat
           </button>
           {menu && (
-            <div role="menu" className="vos-menu absolute top-[30px] left-0 w-56 py-1.5" onClick={() => setMenu(false)}>
-              <button role="menuitem" type="button" onClick={() => wm.open('about')} className="vos-mi">
+            <div
+              role="menu"
+              className="vos-menu absolute top-[30px] left-0 w-56 py-1.5"
+              onClick={() => setMenu(false)}
+            >
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => wm.open('about')}
+                className="vos-mi"
+              >
                 About Keshav
               </button>
-              <button role="menuitem" type="button" onClick={() => wm.open('settings')} className="vos-mi">
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => wm.open('settings')}
+                className="vos-mi"
+              >
                 Settings…
               </button>
-              <button role="menuitem" type="button" onClick={() => setSound({ on: !snd })} className="vos-mi">
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => setSound({ on: !snd })}
+                className="vos-mi"
+              >
                 {snd ? 'Turn sound off' : 'Turn sound on'}
               </button>
               <hr className="my-1 border-[var(--vos-line)]" />
-              <button role="menuitem" type="button" onClick={wm.reset} className="vos-mi">
+              <button
+                role="menuitem"
+                type="button"
+                onClick={wm.reset}
+                className="vos-mi"
+              >
                 Put windows back
               </button>
               <button
@@ -239,18 +394,32 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         </div>
         <nav aria-label="Apps" className="hidden items-center md:flex">
           {(['files', 'terminal', 'resume', 'mail'] as AppId[]).map((id) => (
-            <button key={id} type="button" onClick={() => wm.open(id)} className="vos-mbtn text-[var(--vos-dim2)]">
+            <button
+              key={id}
+              type="button"
+              onClick={(e) => {
+                launchFrom(id, e.currentTarget);
+                wm.open(id);
+              }}
+              className="vos-mbtn text-[var(--vos-dim2)]"
+            >
               {id === 'resume' ? 'Résumé' : APPS[id].title}
             </button>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-0.5 font-mono text-[12px] text-[var(--vos-dim2)]">
-          <button type="button" onClick={() => setSound({ on: !snd })} className="vos-mbtn" aria-label={snd ? 'Turn sound off' : 'Turn sound on'} title={snd ? 'Sound on' : 'Sound off'}>
+          <button
+            type="button"
+            onClick={() => setSound({ on: !snd })}
+            className="vos-mbtn"
+            aria-label={snd ? 'Turn sound off' : 'Turn sound on'}
+            title={snd ? 'Sound on' : 'Sound off'}
+          >
             <Icon name={snd ? 'sound' : 'mute'} size={16} />
           </button>
           <button
             type="button"
-            onClick={() => setTheme(day ? 'dark' : 'light')}
+            onClick={() => turn()}
             className="vos-mbtn flex items-center gap-1.5"
             aria-label="Switch between dusk and day"
           >
@@ -267,7 +436,11 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
 
       {/* the name on the sky: kept short so it stays in the clear sky above the trees */}
       <section className="vos-hero absolute top-[calc(34px+5vh)] left-[clamp(20px,5vw,80px)] z-[2] max-w-[88vw]">
-        <p className="font-mono text-[11px] tracking-[0.16em] text-[#3a1d12] sm:text-[11.5px]"><span suppressHydrationWarning>EKATVA · THE FORT FIELD · {day ? 'MIDDAY' : 'DUSK'}</span></p>
+        <p className="font-mono text-[11px] tracking-[0.16em] text-[#3a1d12] sm:text-[11.5px]">
+          <span suppressHydrationWarning>
+            EKATVA · THE FORT FIELD · {day ? 'MIDDAY' : 'DUSK'}
+          </span>
+        </p>
         <h1 className="mt-2.5 text-[clamp(40px,5.2vw,84px)] leading-[0.98] font-bold tracking-[-0.025em] text-[#24130c] [font-family:var(--font-display)] sm:whitespace-nowrap">
           {heroConfig.name}
         </h1>
@@ -278,26 +451,52 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
 
       {/* desktop icons */}
       {!mobile && (
-        <ul aria-label="Desktop" className="absolute top-[calc(34px+40vh)] right-[clamp(16px,4vw,64px)] z-[3] flex flex-col gap-5">
+        <ul
+          aria-label="Desktop"
+          className="absolute top-[calc(34px+40vh)] right-[clamp(16px,4vw,64px)] z-[3] flex flex-col gap-5"
+        >
           {icons.map((ic) => (
             <li key={ic.key} className="relative">
               <button
                 type="button"
                 onClick={() => setPicked(ic.key)}
-                onDoubleClick={ic.open}
-                onKeyDown={(e) => e.key === 'Enter' && ic.open()}
+                onDoubleClick={(e) => {
+                  launchFrom(
+                    ic.key,
+                    e.currentTarget.querySelector('.vos-doc, .vos-appicon'),
+                  );
+                  ic.open();
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter') return;
+                  launchFrom(ic.key, e.currentTarget);
+                  ic.open();
+                }}
                 aria-label={`${ic.label}. Double-click to open`}
                 aria-pressed={picked === ic.key}
                 className="vos-dicon flex w-[112px] flex-col items-center gap-2"
               >
                 {ic.file ? (
                   <span className="vos-doc" aria-hidden>
-                    <i style={{ width: '60%', height: 4, margin: '0 auto 3px', background: '#2a1d14' }} />
+                    <i
+                      style={{
+                        width: '60%',
+                        height: 4,
+                        margin: '0 auto 3px',
+                        background: '#2a1d14',
+                      }}
+                    />
                     <i style={{ height: 1.5, background: '#2a1d14' }} />
                     <i style={{ width: '92%' }} />
                     <i style={{ width: '80%' }} />
                     <i style={{ width: '88%' }} />
-                    <i style={{ height: 1.5, background: '#2a1d14', marginTop: 3 }} />
+                    <i
+                      style={{
+                        height: 1.5,
+                        background: '#2a1d14',
+                        marginTop: 3,
+                      }}
+                    />
                     <i style={{ width: '86%' }} />
                     <i style={{ width: '70%' }} />
                     <b>PDF</b>
@@ -315,7 +514,11 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                   <br />
                   Double-click to open
                   <br />
-                  <a href={resumeConfig.url} download="Keshav-Laddha-Resume.pdf" className="font-semibold text-[var(--vos-acc)]">
+                  <a
+                    href={resumeConfig.url}
+                    download="Keshav-Laddha-Resume.pdf"
+                    className="font-semibold text-[var(--vos-acc)]"
+                  >
                     Download ↓
                   </a>
                 </div>
@@ -327,15 +530,34 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
 
       {/* phone: the apps as a grid */}
       {mobile && (
-        <nav aria-label="Apps" className="absolute inset-x-0 bottom-0 z-[3] px-4 pt-6 pb-[max(20px,env(safe-area-inset-bottom))]">
+        <nav
+          aria-label="Apps"
+          className="absolute inset-x-0 bottom-0 z-[3] px-4 pt-6 pb-[max(20px,env(safe-area-inset-bottom))]"
+        >
           <ul className="vos-grid grid grid-cols-4 gap-x-2 gap-y-4 rounded-3xl p-4">
-            {(['files', 'terminal', 'resume', 'mail', 'about', 'viyat', 'settings'] as AppId[]).map((id) => (
+            {(
+              [
+                'files',
+                'terminal',
+                'resume',
+                'mail',
+                'about',
+                'viyat',
+                'settings',
+              ] as AppId[]
+            ).map((id) => (
               <li key={id}>
-                <button type="button" onClick={() => wm.open(id)} className="flex w-full flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => wm.open(id)}
+                  className="flex w-full flex-col items-center gap-1.5"
+                >
                   <span className="vos-appicon size-[56px]">
                     <Icon name={APPS[id].icon} size={26} />
                   </span>
-                  <span className="text-[11.5px] font-medium text-[var(--vos-ink)]">{id === 'resume' ? 'Résumé' : APPS[id].title.split(' ')[0]}</span>
+                  <span className="text-[11.5px] font-medium text-[var(--vos-ink)]">
+                    {id === 'resume' ? 'Résumé' : APPS[id].title.split(' ')[0]}
+                  </span>
                 </button>
               </li>
             ))}
@@ -343,57 +565,118 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         </nav>
       )}
 
-      {/* windows */}
-      {wins &&
-        (Object.keys(APPS) as AppId[])
-          .filter((id) => !mobile || focus === id)
-          .map((id) => (
-            <Win
-              key={id}
-              id={id}
-              title={APPS[id].title}
-              icon={APPS[id].icon}
-              win={wins[id]}
-              focused={focus === id}
-              mobile={mobile}
-              onFocus={() => focus !== id && wm.raise(id)}
-              onChange={(p) => wm.set(id, p)}
-              onClose={() => wm.close(id)}
-              onMin={() => wm.minimise(id)}
-              minW={id === 'resume' ? 380 : 320}
-              bodyClass={id === 'terminal' ? 'vos-term-bg' : ''}
-            >
-              {body(id)}
-            </Win>
-          ))}
+      {/* windows: their own layer, above the name and the desktop icons, under the dock, menus and notes */}
+      <div
+        className={`pointer-events-none absolute inset-0 ${mobile ? 'z-[60]' : 'z-[10]'}`}
+      >
+        {wins &&
+          (Object.keys(APPS) as AppId[])
+            .filter((id) => !mobile || focus === id)
+            .map((id) => (
+              <Win
+                key={id}
+                id={id}
+                title={APPS[id].title}
+                icon={APPS[id].icon}
+                win={wins[id]}
+                focused={focus === id}
+                mobile={mobile}
+                onFocus={() => focus !== id && wm.raise(id)}
+                onChange={(p) => wm.set(id, p)}
+                onClose={() => wm.close(id)}
+                onMin={() => wm.minimise(id)}
+                minW={id === 'resume' ? 380 : 320}
+                bodyClass={id === 'terminal' ? 'vos-term-bg' : ''}
+              >
+                {body(id)}
+              </Win>
+            ))}
+      </div>
+
+      <Toasts />
 
       {/* right-click on the desk */}
       {ctx && (
-        <div role="menu" className="vos-menu vos-ctx absolute z-[70] w-56 py-1.5" style={{ left: ctx.x, top: ctx.y }} onClick={() => setCtx(null)}>
-          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('terminal')}>
-            New Terminal <kbd className="float-right font-mono text-[11px] opacity-60">⌘K</kbd>
+        <div
+          role="menu"
+          className="vos-menu vos-ctx absolute z-[70] w-56 py-1.5"
+          style={{ left: ctx.x, top: ctx.y }}
+          onClick={() => setCtx(null)}
+        >
+          <button
+            role="menuitem"
+            type="button"
+            className="vos-mi"
+            onClick={() => wm.open('terminal')}
+          >
+            New Terminal{' '}
+            <kbd className="float-right font-mono text-[11px] opacity-60">
+              ⌘K
+            </kbd>
           </button>
-          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('files')}>
+          <button
+            role="menuitem"
+            type="button"
+            className="vos-mi"
+            onClick={() => wm.open('files')}
+          >
             Open Files
           </button>
-          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('viyat')}>
+          <button
+            role="menuitem"
+            type="button"
+            className="vos-mi"
+            onClick={() => wm.open('viyat')}
+          >
             Play Viyat
           </button>
           <hr className="my-1 border-[var(--vos-line)]" />
-          <button role="menuitem" type="button" className="vos-mi" onClick={() => setTheme(day ? 'dark' : 'light')}>
+          <button
+            role="menuitem"
+            type="button"
+            className="vos-mi"
+            onClick={() => turn()}
+          >
             {day ? 'Turn to dusk' : 'Turn to day'}
           </button>
-          <button role="menuitem" type="button" className="vos-mi" onClick={wm.reset}>
+          <button
+            role="menuitem"
+            type="button"
+            className="vos-mi"
+            onClick={wm.reset}
+          >
             Put windows back
           </button>
-          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.closeAll()}>
+          <button
+            role="menuitem"
+            type="button"
+            className="vos-mi"
+            onClick={() => wm.closeAll()}
+          >
             Close every window
           </button>
           <hr className="my-1 border-[var(--vos-line)]" />
-          <a role="menuitem" href={resumeConfig.url} download="Keshav-Laddha-Resume.pdf" className="vos-mi">
+          <a
+            role="menuitem"
+            href={resumeConfig.url}
+            download="Keshav-Laddha-Resume.pdf"
+            className="vos-mi"
+            onClick={() =>
+              toast({
+                title: 'Résumé.pdf',
+                body: 'Downloading the one-page résumé.',
+                icon: 'download',
+              })
+            }
+          >
             Download résumé
           </a>
-          <button role="menuitem" type="button" className="vos-mi" onClick={() => wm.open('settings')}>
+          <button
+            role="menuitem"
+            type="button"
+            className="vos-mi"
+            onClick={() => wm.open('settings')}
+          >
             Settings…
           </button>
         </div>
@@ -401,10 +684,17 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
 
       {/* dock */}
       {!mobile && (
-        <nav aria-label="Dock" className="vos-dock absolute bottom-4 left-1/2 z-[40] flex h-[66px] -translate-x-1/2 items-center gap-1.5 px-2.5">
+        <nav
+          aria-label="Dock"
+          className="vos-dock absolute bottom-4 left-1/2 z-[40] flex h-[66px] -translate-x-1/2 items-center gap-1.5 px-2.5"
+        >
           {DOCK.map((id, i) =>
             id === '|' ? (
-              <span key={i} aria-hidden className="mx-1 h-8 w-px bg-[var(--vos-line)]" />
+              <span
+                key={i}
+                aria-hidden
+                className="mx-1 h-8 w-px bg-[var(--vos-line)]"
+              />
             ) : (
               <button
                 key={id}
@@ -412,7 +702,10 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                 onClick={() => {
                   const w = wins?.[id];
                   // the front window tucks into its button (animated by the window itself); anything else comes forward
-                  if (w?.open && !w.min && focus === id && !mobile) window.dispatchEvent(new CustomEvent('vos:tuck', { detail: id }));
+                  if (w?.open && !w.min && focus === id && !mobile)
+                    window.dispatchEvent(
+                      new CustomEvent('vos:tuck', { detail: id }),
+                    );
                   else wm.open(id);
                 }}
                 data-dock={id}

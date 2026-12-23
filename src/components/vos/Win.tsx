@@ -17,14 +17,18 @@ type Snap = 'left' | 'right' | 'fill' | null;
 const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const DOCK_H = 100; // room kept for the dock under a filled window
 
-// windows sent to the dock, so the next time they mount they rise out of it
-const tucked = new Set<string>();
+// Where a window grows from when it opens: the thing that launched it (a desktop icon, a menu item, a Files row)
+// if that was noted, otherwise its button in the dock.
+const origins = new Map<string, DOMRect>();
+export function launchFrom(id: string, el: Element | null | undefined) {
+  if (el) origins.set(id, el.getBoundingClientRect());
+}
 
-function dockDelta(id: string, el: HTMLElement | null) {
+function dockDelta(id: string, el: HTMLElement | null, from?: DOMRect) {
   const btn = document.querySelector<HTMLElement>(`[data-dock="${id}"]`);
-  if (!btn || !el) return null;
-  const a = el.getBoundingClientRect(),
-    b = btn.getBoundingClientRect();
+  const b = from ?? btn?.getBoundingClientRect();
+  if (!b || !el) return null;
+  const a = el.getBoundingClientRect();
   return {
     x: b.left + b.width / 2 - (a.left + a.width / 2),
     y: b.top + b.height / 2 - (a.top + a.height / 2),
@@ -90,11 +94,12 @@ export function Win({
   const [busy, setBusy] = useState(false); // dragging or resizing: no text selection, iframes ignore the pointer
   const shown = win.open && !win.min;
 
-  // coming back from the dock: start at the dock button and grow into place
+  // opening, or coming back from the dock: start small at whatever launched it and grow into place
   useLayoutEffect(() => {
-    if (!shown || mobile || !tucked.has(id)) return;
-    tucked.delete(id);
-    const d = dockDelta(id, el.current);
+    if (!shown || mobile || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const from = origins.get(id);
+    origins.delete(id);
+    const d = dockDelta(id, el.current, from);
     if (d && el.current) {
       el.current.style.setProperty('--dx', `${d.x}px`);
       el.current.style.setProperty('--dy', `${d.y}px`);
@@ -132,7 +137,6 @@ export function Win({
         el.current.style.setProperty('--dx', `${d.x}px`);
         el.current.style.setProperty('--dy', `${d.y}px`);
       }
-      tucked.add(id);
     }
     setLeaving(how);
     setTimeout(how === 'close' ? onClose : onMin, how === 'close' ? 150 : 260);
@@ -255,7 +259,7 @@ export function Win({
         onAnimationEnd={(e) =>
           e.target === e.currentTarget && anim === 'rise' && setAnim('open')
         }
-        className={`vos-win ${cls} ${mobile ? 'fixed inset-0 z-[60] rounded-none' : 'absolute'} ${busy ? 'select-none' : ''}`}
+        className={`vos-win pointer-events-auto ${cls} ${mobile ? 'fixed inset-0 z-[60] rounded-none' : 'absolute'} ${busy ? 'select-none' : ''}`}
         style={
           mobile
             ? undefined
