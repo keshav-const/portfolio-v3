@@ -9,8 +9,7 @@ export const heroConfig = {
   // cycles in the line under the name
   roles: ['Applied AI Engineer', 'AI Backend Engineer', 'Software Development Engineer'],
   title: 'Applied AI · AI Backend · Software Engineer',
-  // PLACEHOLDER: confirm availability wording
-  status: 'Open to Applied AI, AI backend and SDE roles',
+  status: 'SDE-1 at Hero Vired',
 
   summary: {
     before: 'I build AI products ',

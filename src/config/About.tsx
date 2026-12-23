@@ -1,5 +1,5 @@
 // About: the short bio and what each role means in practice.
-// PLACEHOLDER: the bio is waiting for the résumé (education, location, years of experience).
+// From the résumé (Dec 2026).
 export const about = {
   name: 'Keshav Laddha',
   description:
@@ -7,7 +7,7 @@ export const about = {
   // shown on the home page; the bracketed note is visible on purpose until the résumé arrives
   bio: [
     'I like the part of AI work that happens after the demo: getting answers grounded in the right data, keeping latency and cost in check, and wrapping it all in services and interfaces that hold up when real people use them.',
-    '[Placeholder: education, current role and location go here once the résumé is in.]',
+    'I am a Software Development Engineer at Hero Vired, where I joined as an intern in January 2026. I work on the backend, data and AI layer of a university-partner platform: incentives, notifications, scheduling and an AI assistant for partners. I studied Electronics and Communication Engineering at LNMIIT Jaipur (2022–2026).',
   ],
 };
 
