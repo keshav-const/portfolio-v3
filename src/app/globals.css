@@ -635,3 +635,378 @@ html {
 .transit-led {
   animation: transit-led 0.55s steps(1) forwards;
 }
+
+/*
+ * Viyat OS. Solid warm panels over a photo from the game, no glass and no gradients. Dusk (dark) is the
+ * default look; Day turns the panels to paper. The wallpaper and the dark ink on the sky stay the same.
+ */
+:root {
+  --vos-panel: #fbf6ee;
+  --vos-panel-2: #f2e9db;
+  --vos-bar: #f6efe4;
+  --vos-line: #dccbb3;
+  --vos-ink: #23160e;
+  --vos-dim: #6b5444;
+  --vos-dim2: #4f3b2e;
+  --vos-acc: #b8541a;
+  --vos-acc-ink: #fffaf3;
+  --vos-sel: #f3d3b0;
+  --vos-sel-ink: #23160e;
+  --vos-warn: #a6401c;
+  --vos-ok: #2f7d55;
+  --vos-term: #fbf6ee;
+  --vos-shadow: 0 24px 60px rgba(40, 20, 8, 0.28), 0 2px 6px rgba(40, 20, 8, 0.12);
+}
+.dark {
+  --vos-panel: #15100c;
+  --vos-panel-2: #1d1611;
+  --vos-bar: #120c09;
+  --vos-line: #3a2a1f;
+  --vos-ink: #efe2d3;
+  --vos-dim: #b49d88;
+  --vos-dim2: #cbb8a4;
+  --vos-acc: #f0a43a;
+  --vos-acc-ink: #1b0f08;
+  --vos-sel: #f0a43a;
+  --vos-sel-ink: #1b0f08;
+  --vos-warn: #ffb27a;
+  --vos-ok: #5fd39a;
+  --vos-term: #100c09;
+  --vos-shadow: 0 24px 60px rgba(10, 5, 2, 0.55), 0 2px 6px rgba(10, 5, 2, 0.3);
+}
+.vos {
+  background: #1b120d;
+  color: var(--vos-ink);
+  font-family: var(--font-ui), 'Hanken Grotesk', system-ui, sans-serif;
+}
+.vos-bar {
+  background: var(--vos-bar);
+  border-bottom: 1px solid var(--vos-line);
+  color: var(--vos-ink);
+}
+.vos-mbtn {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+}
+.vos-mbtn:hover,
+.vos-mbtn[aria-expanded='true'] {
+  background: var(--vos-panel-2);
+}
+.vos-menu {
+  background: var(--vos-panel);
+  border: 1px solid var(--vos-line);
+  border-radius: 10px;
+  box-shadow: var(--vos-shadow);
+}
+.vos-mi {
+  display: block;
+  width: calc(100% - 12px);
+  margin: 0 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  text-align: left;
+}
+.vos-mi:hover,
+.vos-mi:focus-visible {
+  background: var(--vos-acc);
+  color: var(--vos-acc-ink);
+  outline: none;
+}
+.vos-win {
+  background: var(--vos-panel);
+  color: var(--vos-ink);
+  border: 1px solid var(--vos-line);
+  border-radius: 12px;
+  box-shadow: var(--vos-shadow);
+  overflow: hidden;
+  user-select: text;
+}
+.vos-win[data-focused='false'] .vos-title {
+  color: var(--vos-dim);
+}
+.vos-title {
+  border-bottom: 1px solid var(--vos-line);
+  cursor: grab;
+}
+.vos-title:active {
+  cursor: grabbing;
+}
+.vos-tbtn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--vos-dim);
+}
+.vos-tbtn:hover {
+  background: var(--vos-panel-2);
+  color: var(--vos-ink);
+}
+.vos-tclose:hover {
+  background: #c2451f;
+  color: #fff;
+}
+.vos-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid var(--vos-line);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--vos-ink);
+}
+.vos-btn:hover {
+  background: var(--vos-panel-2);
+}
+.vos-btn-acc {
+  background: var(--vos-acc);
+  border-color: var(--vos-acc);
+  color: var(--vos-acc-ink);
+  font-weight: 600;
+}
+.vos-btn-acc:hover {
+  background: var(--vos-acc);
+  filter: brightness(1.08);
+}
+.vos-chip {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--vos-line);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--vos-dim2);
+}
+.vos-chip:hover {
+  border-color: var(--vos-acc);
+  color: var(--vos-ink);
+}
+.vos-place[aria-current='true'] {
+  background: var(--vos-panel-2);
+  font-weight: 600;
+}
+.vos-place:hover {
+  background: var(--vos-panel-2);
+}
+.vos-row:hover {
+  background: var(--vos-panel-2);
+}
+.vos-row[aria-selected='true'] {
+  background: var(--vos-sel);
+  color: var(--vos-sel-ink);
+}
+.vos-row-dim {
+  color: var(--vos-dim);
+}
+.vos-row[aria-selected='true'] .vos-row-dim {
+  color: inherit;
+  opacity: 0.8;
+}
+.vos-term-bg {
+  background: var(--vos-term);
+}
+.vos-opt {
+  border: 1px solid var(--vos-line);
+}
+.vos-opt[aria-pressed='true'] {
+  border-color: var(--vos-acc);
+  box-shadow: inset 0 0 0 1px var(--vos-acc);
+  font-weight: 600;
+}
+.vos-switch {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--vos-acc);
+}
+.vos-dock {
+  background: var(--vos-bar);
+  border: 1px solid var(--vos-line);
+  border-radius: 18px;
+  box-shadow: var(--vos-shadow);
+}
+.vos-dockbtn {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--vos-panel-2);
+  color: var(--vos-ink);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.vos-dockbtn:hover {
+  transform: translateY(-4px);
+  color: var(--vos-acc);
+}
+.vos-dockbtn[data-front='true'] {
+  color: var(--vos-acc);
+}
+.vos-run {
+  position: absolute;
+  bottom: -8px;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--vos-acc);
+  opacity: 0;
+}
+.vos-dockbtn[data-on='true'] .vos-run {
+  opacity: 1;
+}
+.vos-tip {
+  position: absolute;
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--vos-ink);
+  color: var(--vos-panel);
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.vos-dockbtn:hover .vos-tip,
+.vos-dockbtn:focus-visible .vos-tip {
+  opacity: 1;
+}
+.vos-hbtn {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 9px;
+  border: 1.5px solid #24130c;
+  color: #24130c;
+  font-weight: 600;
+  font-size: 14px;
+}
+.vos-hbtn:hover {
+  background: rgba(36, 19, 12, 0.08);
+}
+.vos-hbtn-solid {
+  background: #24130c;
+  color: #f6e8d8;
+}
+.vos-hbtn-solid:hover {
+  background: #3a2217;
+}
+.vos-hbtn:focus-visible,
+.vos-dicon:focus-visible,
+.vos-dockbtn:focus-visible {
+  outline: 2px solid var(--vos-acc);
+  outline-offset: 3px;
+}
+.vos-appicon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: var(--vos-panel);
+  border: 1px solid var(--vos-line);
+  color: var(--vos-acc);
+  box-shadow: 0 10px 24px rgba(10, 5, 2, 0.35);
+}
+.vos-doc {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 62px;
+  height: 80px;
+  padding: 9px 8px;
+  box-sizing: border-box;
+  background: #fbf8f2;
+  border-radius: 3px;
+  box-shadow: 0 10px 24px rgba(10, 5, 2, 0.45);
+}
+.vos-doc i {
+  display: block;
+  height: 2px;
+  background: #b8aa9c;
+}
+.vos-doc b {
+  position: absolute;
+  right: -6px;
+  bottom: 8px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #c2551f;
+  color: #fff7ea;
+  font: 500 8px var(--font-mono);
+}
+.vos-dlabel {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--vos-panel);
+  font-size: 13px;
+  font-weight: 500;
+}
+.vos-dicon[aria-pressed='true'] .vos-dlabel {
+  background: var(--vos-acc);
+  color: var(--vos-acc-ink);
+}
+.vos-dicon[aria-pressed='true'] .vos-doc,
+.vos-dicon[aria-pressed='true'] .vos-appicon {
+  box-shadow: 0 10px 24px rgba(10, 5, 2, 0.45), 0 0 0 3px var(--vos-acc);
+}
+.vos-peek {
+  background: var(--vos-panel);
+  border: 1px solid var(--vos-line);
+  border-radius: 9px;
+  box-shadow: var(--vos-shadow);
+  color: var(--vos-dim2);
+}
+.vos-grid {
+  background: var(--vos-bar);
+  border: 1px solid var(--vos-line);
+}
+.vos-mail form label {
+  color: var(--vos-ink);
+}
+.vos-boot {
+  background: #0d0907;
+  font-family: var(--font-ui), system-ui, sans-serif;
+  transition: opacity 380ms ease;
+}
+.vos-boot-out {
+  opacity: 0;
+  pointer-events: none;
+}
+.vos-boot-bar {
+  animation: vos-load 1000ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes vos-load {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.vos-open {
+  animation: vos-pop 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes vos-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vos-open,
+  .vos-boot-bar {
+    animation: none;
+  }
+  .vos-dockbtn {
+    transition: none;
+  }
+}

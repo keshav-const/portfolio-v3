@@ -1,0 +1,169 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { play } from './sound';
+
+/*
+ * The window manager. Each app has one window: open or closed, minimised to the dock or not, a place and a
+ * size, and a stacking order. The layout is kept for the browser session, so going to a project page and
+ * coming back finds the desk as it was left. First-time places are worked out from the screen size.
+ */
+export type AppId = 'files' | 'terminal' | 'resume' | 'mail' | 'settings' | 'about' | 'viyat';
+
+export interface Win {
+  open: boolean;
+  min: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  z: number;
+}
+
+export type Wins = Record<AppId, Win>;
+
+export const APPS: Record<AppId, { title: string; icon: AppId | 'logo' }> = {
+  files: { title: 'Files', icon: 'files' },
+  terminal: { title: 'Terminal', icon: 'terminal' },
+  resume: { title: 'Résumé.pdf', icon: 'resume' },
+  mail: { title: 'Mail', icon: 'mail' },
+  about: { title: 'About Keshav', icon: 'about' },
+  viyat: { title: 'Viyat', icon: 'viyat' },
+  settings: { title: 'Settings', icon: 'settings' },
+};
+
+export const MENU_H = 34;
+const KEY = 'vos-wins-v1';
+
+function initial(vw: number, vh: number): Wins {
+  const top = MENU_H + 16;
+  const bottom = vh - 110; // above the dock
+  const c = (w: number, h: number, x: number, y: number, open = false): Win => ({
+    open,
+    min: false,
+    w: Math.min(w, vw - 32),
+    h: Math.min(h, bottom - top),
+    x: Math.max(16, Math.min(x, vw - Math.min(w, vw - 32) - 16)),
+    y: Math.max(top, Math.min(y, bottom - Math.min(h, bottom - top))),
+    z: 1,
+  });
+  return {
+    files: c(560, 400, 72, bottom - 400, vw >= 900),
+    terminal: c(600, 420, Math.round(vw / 2 - 300), top + 40),
+    resume: c(640, 820, vw - 700, top),
+    mail: c(520, 600, Math.round(vw / 2 - 260), top + 20),
+    about: c(580, 600, Math.round(vw / 2 - 290), top + 10),
+    viyat: c(540, 440, Math.round(vw / 2 - 270), top + 60),
+    settings: c(460, 460, vw - 520, top + 40),
+  };
+}
+
+export function useWindows() {
+  const [wins, setWins] = useState<Wins | null>(null);
+  const [focus, setFocus] = useState<AppId | null>(null);
+  const zTop = useRef(10);
+
+  useEffect(() => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    let w = initial(vw, vh);
+    let f: AppId | null = w.files.open ? 'files' : null;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+      if (saved?.wins) {
+        w = { ...w, ...saved.wins };
+        f = saved.focus ?? null;
+      }
+    } catch {}
+    zTop.current = Math.max(10, ...Object.values(w).map((x) => x.z));
+    setWins(w);
+    setFocus(f);
+  }, []);
+
+  useEffect(() => {
+    if (!wins) return;
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify({ wins, focus }));
+    } catch {}
+  }, [wins, focus]);
+
+  // keep every window reachable when the browser window shrinks
+  useEffect(() => {
+    const fit = () =>
+      setWins((ws) => {
+        if (!ws) return ws;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        const out = { ...ws };
+        for (const id of Object.keys(out) as AppId[]) {
+          const o = out[id];
+          const w = Math.min(o.w, vw - 16), h = Math.min(o.h, vh - MENU_H - 16);
+          out[id] = { ...o, w, h, x: Math.max(0, Math.min(o.x, vw - w)), y: Math.max(MENU_H, Math.min(o.y, vh - 60)) };
+        }
+        return out;
+      });
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+
+  const set = useCallback((id: AppId, p: Partial<Win>) => setWins((ws) => (ws ? { ...ws, [id]: { ...ws[id], ...p } } : ws)), []);
+
+  const raise = useCallback(
+    (id: AppId) => {
+      zTop.current += 1;
+      set(id, { z: zTop.current });
+      setFocus(id);
+    },
+    [set],
+  );
+
+  const open = useCallback(
+    (id: AppId) => {
+      if (wins && (!wins[id].open || wins[id].min)) play('open');
+      zTop.current += 1;
+      const z = zTop.current;
+      setWins((ws) => (ws ? { ...ws, [id]: { ...ws[id], open: true, min: false, z } } : ws));
+      setFocus(id);
+    },
+    [wins],
+  );
+
+  const close = useCallback(
+    (id: AppId) => {
+      play('close');
+      set(id, { open: false, min: false });
+      setFocus((f) => (f === id ? null : f));
+    },
+    [set],
+  );
+
+  const minimise = useCallback(
+    (id: AppId) => {
+      play('close');
+      set(id, { min: true });
+      setFocus((f) => (f === id ? null : f));
+    },
+    [set],
+  );
+
+  // a dock press: open it, bring it forward, or tuck it away if it is already the front window
+  const toggle = useCallback(
+    (id: AppId) => {
+      if (!wins) return;
+      const w = wins[id];
+      if (w.open && !w.min && focus === id) minimise(id);
+      else open(id);
+    },
+    [wins, focus, minimise, open],
+  );
+
+  const reset = useCallback(() => {
+    try {
+      sessionStorage.removeItem(KEY);
+    } catch {}
+    const w = initial(window.innerWidth, window.innerHeight);
+    setWins(w);
+    setFocus(w.files.open ? 'files' : null);
+  }, []);
+
+  return { wins, focus, set, raise, open, close, minimise, toggle, reset };
+}

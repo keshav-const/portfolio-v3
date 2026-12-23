@@ -1,0 +1,301 @@
+'use client';
+
+import { heroConfig, socialLinks } from '@/config/Hero';
+import { projects } from '@/config/Projects';
+import { useTheme } from 'next-themes';
+import React, { useEffect, useRef, useState } from 'react';
+
+import { kindOf, quip } from '../quips';
+import { play, setSound, soundState } from '../sound';
+import { useGo } from '../useGo';
+import type { AppId } from '../wm';
+
+/*
+ * The Terminal. Words it knows run as commands (with or without a leading slash); anything else is a question
+ * for the assistant, answered by Gemini on the server when the site has a key (the key never reaches the
+ * browser). When the assistant can't answer (quota spent, too many questions, the service down, a timeout,
+ * no connection) the Terminal says so in its own voice, picked from a few lines per case, never a raw error.
+ */
+type Line = { id: number; who: 'sys' | 'me'; text: string; busy?: boolean; tone?: 'warn' };
+
+const slug = (href: string) => href.split('/').pop() as string;
+const PAGES: Record<string, string> = { experience: '/work-experience', work: '/work-experience', notes: '/blog', blog: '/blog', projects: '/projects', contact: '/contact' };
+for (const p of projects) PAGES[slug(p.projectDetailsPageSlug)] = p.projectDetailsPageSlug;
+const APP_WORDS: Record<string, AppId> = {
+  files: 'files', finder: 'files', resume: 'resume', 'résumé': 'resume', cv: 'resume', mail: 'mail', email: 'mail',
+  about: 'about', settings: 'settings', prefs: 'settings', viyat: 'viyat', game: 'viyat', terminal: 'terminal',
+};
+
+const HELP = `Commands
+  ls                  what's on this ship
+  open <name>         open an app or a project: open files, open rasta
+  cat resume          read the résumé
+  whoami · stack      who I am, what I use
+  neofetch            the system card
+  theme day|dusk      switch the look
+  sound on|off        clicks and blips
+  history · clear · exit
+Or just ask a question in plain words.`;
+
+const NEOFETCH = () => `      .-~~~-.        ${heroConfig.name}
+    .'  ___  '.      ------------------
+   /  .'   '.  \\     OS      Viyat OS (web)
+  |  (  ●  )   |~~   Host    keshav-const
+   \\  '.___.'  /     Role    ${heroConfig.status}
+    '.       .'      Shell   vsh, with Gemini
+      '-...-'        Stack   ${heroConfig.stack.slice(0, 5).join(', ')}
+                     Edu     LNMIIT Jaipur, ECE 2022–26
+                     Theme   dusk on Ekatva`;
+
+export function Terminal({ chatEnabled, openApp, closeSelf }: { chatEnabled: boolean; openApp: (id: AppId) => void; closeSelf: () => void }) {
+  const go = useGo();
+  const { resolvedTheme, setTheme } = useTheme();
+  const [lines, setLines] = useState<Line[]>([]);
+  const [value, setValue] = useState('');
+  const [past, setPast] = useState<string[]>([]);
+  const [pi, setPi] = useState(-1);
+  const [busy, setBusy] = useState(false);
+  const id = useRef(1);
+  const box = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const history = useRef<{ role: 'user' | 'model'; parts: { text: string }[] }[]>([]);
+
+  const push = (who: Line['who'], text: string, extra: Partial<Line> = {}) => {
+    const l = { id: id.current++, who, text, ...extra };
+    setLines((ls) => [...ls, l]);
+    return l.id;
+  };
+  const patch = (lid: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.id === lid ? { ...l, ...p } : l)));
+  const say = (text: string, extra: Partial<Line> = {}) => {
+    push('sys', text, extra);
+  };
+
+  useEffect(() => {
+    say(`Viyat OS · vsh\nHi, I'm ${heroConfig.name.split(' ')[0]}'s terminal. Type help, or ask me anything about his work.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    box.current?.scrollTo({ top: box.current.scrollHeight });
+  }, [lines]);
+
+  const ask = async (q: string) => {
+    const lid = push('sys', quip('thinking'), { busy: true });
+    setBusy(true);
+    let acc = '';
+    const fail = (k: Parameters<typeof quip>[0]) => {
+      play('error');
+      patch(lid, { busy: false, text: acc ? `${acc}\n\n${quip(k)}` : quip(k), tone: 'warn' });
+    };
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: q, history: history.current.slice(-10) }),
+      });
+      if (!res.ok || !res.body) {
+        let body: { kind?: string } | undefined;
+        try {
+          body = await res.json();
+        } catch {}
+        return fail(kindOf(res.status, body));
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let carry = '';
+      for (;;) {
+        const { done, value: chunk } = await reader.read();
+        if (done) break;
+        carry += dec.decode(chunk, { stream: true });
+        const parts = carry.split('\n');
+        carry = parts.pop() || '';
+        for (const ln of parts) {
+          if (!ln.startsWith('data: ')) continue;
+          try {
+            const d = JSON.parse(ln.slice(6));
+            if (d.error) return fail(kindOf(500, d));
+            if (d.text) {
+              acc += d.text;
+              patch(lid, { text: acc });
+            }
+          } catch {}
+        }
+      }
+      if (!acc) return fail('empty');
+      history.current.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: acc }] });
+      patch(lid, { busy: false, text: acc });
+    } catch {
+      fail(navigator.onLine === false ? 'network' : 'upstream');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const run = async (raw: string) => {
+    const cmd = raw.trim();
+    if (!cmd || busy) return;
+    push('me', cmd);
+    setPast((p) => [cmd, ...p].slice(0, 40));
+    setPi(-1);
+    const [w0, ...rest] = cmd.replace(/^\//, '').split(/\s+/);
+    const word = w0.toLowerCase();
+    const arg = rest.join(' ').toLowerCase();
+
+    switch (word) {
+      case 'help':
+      case 'man':
+      case '?':
+        return say(HELP);
+      case 'clear':
+      case 'cls':
+        return setLines([]);
+      case 'exit':
+      case 'quit':
+        return closeSelf();
+      case 'history':
+        return say(past.length ? past.slice().reverse().map((p, i) => `${String(i + 1).padStart(3)}  ${p}`).join('\n') : 'Nothing yet.');
+      case 'ls':
+        return say(
+          `apps/      files  terminal  resume  mail  about  viyat  settings\nprojects/  ${projects.map((p) => slug(p.projectDetailsPageSlug)).join('  ')}\npages/     experience  notes  contact`,
+        );
+      case 'whoami':
+        return say(`${heroConfig.name}\n${heroConfig.title}\n${heroConfig.status}`);
+      case 'stack':
+        return say(heroConfig.stack.join(' · '));
+      case 'neofetch':
+      case 'fastfetch':
+        return say(NEOFETCH());
+      case 'date':
+        return say(new Date().toString());
+      case 'echo':
+        return say(rest.join(' ') || '…');
+      case 'sudo':
+        return say('Nice try. This ship has exactly one captain, and he is busy shipping.', { tone: 'warn' });
+      case 'rm':
+        return say("Nothing gets deleted on this ship. The résumé took too long to write.", { tone: 'warn' });
+      case 'links':
+      case 'contact':
+        if (word === 'contact' && !arg) {
+          openApp('mail');
+          return say('Opening Mail.');
+        }
+        return say(socialLinks.map((l) => `${l.name.padEnd(9)} ${l.href.replace('mailto:', '')}`).join('\n'));
+      case 'theme': {
+        const next = arg === 'day' || arg === 'light' ? 'light' : arg === 'dusk' || arg === 'dark' || arg === 'night' ? 'dark' : resolvedTheme === 'dark' ? 'light' : 'dark';
+        setTheme(next);
+        return say(next === 'dark' ? 'Dusk. The lamps come on.' : 'Day. Shades off.');
+      }
+      case 'sound': {
+        const on = arg ? arg === 'on' : !soundState().on;
+        setSound({ on });
+        return say(on ? 'Sound on. Click away.' : 'Sound off. Silent running.');
+      }
+      case 'cat':
+      case 'open':
+      case 'cd': {
+        const target = arg.replace(/^\.?\/?/, '').replace(/\.(pdf|app|md)$/, '');
+        if (!target) return say(`${word} what? Try: ${word} files`);
+        if (APP_WORDS[target]) {
+          if (APP_WORDS[target] === 'terminal') return say("You're already here.");
+          openApp(APP_WORDS[target]);
+          return say(`Opening ${target}.`);
+        }
+        if (PAGES[target]) {
+          say(`Opening ${target}…`);
+          return go(PAGES[target]);
+        }
+        play('error');
+        return say(`${word}: ${target}: no such file or app. ls shows what's here.`, { tone: 'warn' });
+      }
+    }
+    if (APP_WORDS[word] && !rest.length) {
+      if (APP_WORDS[word] === 'terminal') return say("You're already here.");
+      openApp(APP_WORDS[word]);
+      return say(`Opening ${word}.`);
+    }
+    if (PAGES[word] && !rest.length) {
+      say(`Opening ${word}…`);
+      return go(PAGES[word]);
+    }
+    // one unknown word that looks like a command; longer text is a question
+    if (!cmd.includes(' ') && !cmd.endsWith('?') && cmd.length < 16) {
+      if (!chatEnabled) {
+        play('error');
+        return say(quip('unknown'), { tone: 'warn' });
+      }
+    }
+    if (chatEnabled) return ask(cmd);
+    play('error');
+    return say(quip('offline'), { tone: 'warn' });
+  };
+
+  const CHIPS = ['help', 'ls', 'open files', 'cat resume', 'neofetch', chatEnabled ? 'What is Rasta?' : 'whoami'];
+
+  return (
+    <div className="vos-term flex h-full flex-col" onClick={() => input.current?.focus()}>
+      <div ref={box} className="min-h-0 flex-1 overflow-y-auto px-4 py-3 font-mono text-[13px] leading-relaxed" aria-live="polite">
+        {lines.map((l) =>
+          l.who === 'me' ? (
+            <p key={l.id} className="mt-2 whitespace-pre-wrap">
+              <span className="text-[var(--vos-acc)]">keshav@viyat</span>
+              <span className="text-[var(--vos-dim)]">:~$ </span>
+              {l.text}
+            </p>
+          ) : (
+            <p key={l.id} className={`mt-1 whitespace-pre-wrap ${l.tone === 'warn' ? 'text-[var(--vos-warn)]' : ''}`}>
+              {l.text}
+              {l.busy && <span className="cursor-blink">▍</span>}
+            </p>
+          ),
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1.5 border-t border-[var(--vos-line)] px-3 py-2">
+        {CHIPS.map((c) => (
+          <button key={c} type="button" onClick={() => run(c)} className="vos-chip">
+            {c}
+          </button>
+        ))}
+      </div>
+      <form
+        className="flex items-center gap-2 border-t border-[var(--vos-line)] px-4 py-2.5 font-mono text-[13px]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(value);
+          setValue('');
+        }}
+      >
+        <label htmlFor="vsh" className="shrink-0">
+          <span className="text-[var(--vos-acc)]">keshav@viyat</span>
+          <span className="text-[var(--vos-dim)]">:~$</span>
+        </label>
+        <input
+          id="vsh"
+          ref={input}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key.length === 1) play('key');
+            if (e.key === 'ArrowUp' && past.length) {
+              e.preventDefault();
+              const n = Math.min(past.length - 1, pi + 1);
+              setPi(n);
+              setValue(past[n]);
+            } else if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              const n = pi - 1;
+              setPi(n);
+              setValue(n >= 0 ? past[n] : '');
+            } else if (e.key === 'l' && e.ctrlKey) {
+              e.preventDefault();
+              setLines([]);
+            }
+          }}
+          placeholder={chatEnabled ? 'type help, or ask a question' : 'type help'}
+          autoComplete="off"
+          spellCheck={false}
+          autoFocus
+          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-[var(--vos-dim)]"
+        />
+      </form>
+    </div>
+  );
+}

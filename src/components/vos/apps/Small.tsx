@@ -1,0 +1,210 @@
+'use client';
+
+import ContactForm from '@/components/contact/ContactForm';
+import { about } from '@/config/About';
+import { experiences } from '@/config/Experience';
+import { heroConfig, socialLinks } from '@/config/Hero';
+import { resumeConfig } from '@/config/Resume';
+import { useTheme } from 'next-themes';
+import React, { useEffect, useState } from 'react';
+
+import { Icon } from '../icons';
+import { onSound, play, setSound, soundState } from '../sound';
+import { useGo } from '../useGo';
+
+const plain = (s: string) => s.replace(/\*/g, '');
+
+/* Résumé.pdf: the PDF itself where the browser can show one, with Download and Open always at hand. */
+export function Resume({ mobile }: { mobile: boolean }) {
+  const url = resumeConfig.url;
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--vos-line)] px-3 py-2">
+        <span className="font-mono text-[11.5px] text-[var(--vos-dim)]">1 page · updated Dec 2026</span>
+        <div className="ml-auto flex gap-2">
+          <a href={url} target="_blank" rel="noreferrer" className="vos-btn">
+            <Icon name="external" size={14} /> Open
+          </a>
+          <a href={url} download="Keshav-Laddha-Resume.pdf" className="vos-btn vos-btn-acc" onClick={() => play('click')}>
+            <Icon name="download" size={14} /> Download
+          </a>
+        </div>
+      </div>
+      {mobile ? (
+        // phones show PDFs badly inside a page: give the summary and the buttons instead
+        <div className="space-y-3 overflow-y-auto p-4 text-[14px] leading-relaxed">
+          <p className="font-semibold">{heroConfig.name}</p>
+          <p className="text-[var(--vos-dim)]">{heroConfig.title}</p>
+          {experiences.slice(0, 2).map((e) => (
+            <div key={e.position}>
+              <p className="font-semibold">
+                {e.position} · {e.company}
+              </p>
+              <p className="font-mono text-[11.5px] text-[var(--vos-dim)]">
+                {e.startDate} – {e.endDate}
+              </p>
+              <p className="mt-1 text-[13.5px]">{plain(e.description[0])}</p>
+            </div>
+          ))}
+          <p className="text-[13px] text-[var(--vos-dim)]">The full one-page PDF opens with the buttons above.</p>
+        </div>
+      ) : (
+        <object data={`${url}#view=FitH&toolbar=0`} type="application/pdf" className="min-h-0 w-full flex-1 bg-[#525659]" aria-label="Résumé PDF">
+          <div className="p-6 text-[14px]">
+            This browser can&apos;t show the PDF here.{' '}
+            <a href={url} className="underline">
+              Open it in a new tab
+            </a>
+            .
+          </div>
+        </object>
+      )}
+    </div>
+  );
+}
+
+/* Mail: the contact form. */
+export function Mail() {
+  return (
+    <div className="vos-mail h-full overflow-y-auto p-4">
+      <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+        {socialLinks.map((l) => (
+          <a key={l.name} href={l.href} target={l.href.startsWith('mailto') ? undefined : '_blank'} rel="noreferrer" className="text-[var(--vos-acc)] hover:underline">
+            {l.name}
+          </a>
+        ))}
+      </div>
+      <ContactForm />
+    </div>
+  );
+}
+
+/* About Keshav: the short bio, where he is now, and the way to the full pages. */
+export function About() {
+  const go = useGo();
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="flex items-center gap-4 border-b border-[var(--vos-line)] p-5">
+        <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-[var(--vos-acc)] text-[24px] font-bold text-[var(--vos-acc-ink)] [font-family:var(--font-display)]">
+          KL
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-[22px] leading-tight font-bold [font-family:var(--font-display)]">{about.name}</h3>
+          <p className="text-[13.5px] text-[var(--vos-dim)]">{heroConfig.title}</p>
+          <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-[11.5px]">
+            <span className="size-1.5 rounded-full bg-[var(--vos-ok)]" aria-hidden /> {heroConfig.status}
+          </p>
+        </div>
+      </div>
+      <div className="space-y-3 p-5 text-[14px] leading-relaxed">
+        {about.bio.map((b) => (
+          <p key={b.slice(0, 20)}>{b}</p>
+        ))}
+      </div>
+      <ol className="border-t border-[var(--vos-line)] px-5 py-3">
+        {experiences.map((e) => (
+          <li key={e.position + e.company} className="grid grid-cols-[6.5rem_1fr] gap-3 py-2 text-[13.5px]">
+            <span className="font-mono text-[11.5px] text-[var(--vos-dim)]">
+              {e.startDate}
+              <br />– {e.endDate}
+            </span>
+            <span>
+              <b className="font-semibold">{e.position}</b> · {e.company}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap gap-2 border-t border-[var(--vos-line)] p-5">
+        <button type="button" className="vos-btn vos-btn-acc" onClick={() => go('/about')}>
+          Read more
+        </button>
+        <button type="button" className="vos-btn" onClick={() => go('/work-experience')}>
+          Full experience
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* Viyat: the game behind the wallpaper. */
+export function Viyat() {
+  const go = useGo();
+  return (
+    <div className="flex h-full flex-col">
+      <picture className="block min-h-0 flex-1 overflow-hidden">
+        <source type="image/webp" srcSet="/os/wall-1280.webp" />
+        <img src="/os/wall-1920.jpg" alt="The astronaut in the field below the fort on Ekatva at dusk" className="h-full w-full object-cover object-[50%_40%]" />
+      </picture>
+      <div className="shrink-0 space-y-2 border-t border-[var(--vos-line)] p-4">
+        <p className="text-[14px] leading-relaxed">
+          <b className="font-semibold">Viyat</b> is a space game I&apos;m building for the browser: fly between planets, land, walk and drive, explore a Rajput hill fort and an open-air theatre. This wallpaper is a photo taken in it.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <a href="https://viyat.vercel.app" target="_blank" rel="noreferrer" className="vos-btn vos-btn-acc">
+            Play Viyat ↗
+          </a>
+          <button type="button" className="vos-btn" onClick={() => go('/viyat')}>
+            Watch the trailer
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* Settings: the look, the sound and the desk. */
+export function Settings({ onReset }: { onReset: () => void }) {
+  const { theme, setTheme } = useTheme();
+  const [snd, setSnd] = useState(soundState());
+  useEffect(() => onSound(() => setSnd(soundState())), []);
+  const themes = [
+    { id: 'dark', label: 'Dusk', icon: 'moon' as const },
+    { id: 'light', label: 'Day', icon: 'sun' as const },
+    { id: 'system', label: 'Match system', icon: 'settings' as const },
+  ];
+  return (
+    <div className="h-full space-y-5 overflow-y-auto p-5 text-[14px]">
+      <fieldset>
+        <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">APPEARANCE</legend>
+        <div className="grid grid-cols-3 gap-2">
+          {themes.map((t) => (
+            <button key={t.id} type="button" aria-pressed={theme === t.id} onClick={() => setTheme(t.id)} className="vos-opt flex flex-col items-center gap-1.5 rounded-lg p-3 text-[13px]">
+              <Icon name={t.icon} size={20} />
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">SOUND</legend>
+        <label className="flex items-center justify-between gap-3 rounded-lg border border-[var(--vos-line)] px-3 py-2.5">
+          <span>Clicks and window sounds</span>
+          <input type="checkbox" role="switch" checked={snd.on} onChange={(e) => setSound({ on: e.target.checked })} className="vos-switch" />
+        </label>
+        <label className="mt-2 flex items-center gap-3 rounded-lg border border-[var(--vos-line)] px-3 py-2.5">
+          <span className="shrink-0">Volume</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={snd.vol}
+            disabled={!snd.on}
+            onChange={(e) => setSound({ vol: +e.target.value })}
+            onPointerUp={() => play('click')}
+            className="min-w-0 flex-1 accent-[var(--vos-acc)]"
+          />
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">DESK</legend>
+        <button type="button" onClick={onReset} className="vos-btn">
+          Put every window back
+        </button>
+      </fieldset>
+      <p className="text-[12.5px] leading-relaxed text-[var(--vos-dim)]">
+        Viyat OS is this portfolio, built with Next.js. The wallpaper is rendered in Viyat. Sounds are made in your browser. Visits are counted with Umami.
+      </p>
+    </div>
+  );
+}
