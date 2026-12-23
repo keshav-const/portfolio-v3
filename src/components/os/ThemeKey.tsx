@@ -3,7 +3,7 @@
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 
-// day / night switch for KL-1: beige case by day, graphite and amber by night
+// dusk / day switch for the reading pages, the same as the one in the desktop's menu bar
 export function ThemeKey({ className = '' }: { className?: string }) {
   const { resolvedTheme, setTheme } = useTheme();
   const [ready, setReady] = useState(false);
@@ -13,10 +13,10 @@ export function ThemeKey({ className = '' }: { className?: string }) {
     <button
       type="button"
       onClick={() => setTheme(night ? 'light' : 'dark')}
-      className={`hover:bg-accent px-2 font-mono text-[12px] ${className}`}
-      aria-label={night ? 'Switch to day' : 'Switch to night'}
+      className={`vos-mbtn font-mono text-[12px] ${className}`}
+      aria-label={night ? 'Switch to day' : 'Switch to dusk'}
     >
-      {ready ? (night ? '☾ Night' : '☀ Day') : '◐'}
+      {ready ? (night ? '☾ Dusk' : '☀ Day') : '◐'}
     </button>
   );
 }

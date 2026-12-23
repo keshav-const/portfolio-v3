@@ -1,11 +1,10 @@
 'use client';
 
-import { projectIcons } from '@/config/Desk';
 import { type Project, type Role } from '@/types/project';
 import { Link } from 'next-view-transitions';
 import { useState } from 'react';
 
-import { PixelIcon } from './PixelIcon';
+import { Icon } from '../vos/icons';
 
 const ROLES: (Role | 'All')[] = ['All', 'Applied AI', 'AI Backend', 'SDE'];
 
@@ -30,18 +29,17 @@ export function ProjectIndex({ projects }: { projects: Project[] }) {
       </div>
       <ol className="border-border border-t-[1.5px]">
         {shown.map((p) => {
-          const slug = p.projectDetailsPageSlug.split('/').pop() as string;
           const n = projects.indexOf(p) + 1;
           return (
             <li key={p.title} className="border-border border-b-[1.5px]">
               <Link href={p.projectDetailsPageSlug} className="group grid grid-cols-[2rem_3.5rem_1fr] gap-x-4 py-8 sm:grid-cols-[2.5rem_4rem_1fr]">
                 <span className="text-muted-foreground pt-1 font-mono text-[12px]">{String(n).padStart(2, '0')}</span>
-                <span className="win grid size-14 place-items-center transition-transform group-hover:-translate-y-0.5 sm:size-16">
-                  <PixelIcon name={projectIcons[slug] ?? 'doc'} size={36} />
+                <span className="vos-appicon size-14 transition-transform group-hover:-translate-y-0.5 sm:size-16">
+                  <Icon name="files" size={26} />
                 </span>
                 <span>
                   <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.18em] uppercase">{p.kind}</span>
-                  <span className="serif mt-1 block text-[2.1rem] leading-none tracking-tight group-hover:underline group-hover:decoration-[1.5px] group-hover:underline-offset-[6px]">
+                  <span className="mt-1 block text-[2rem] leading-none font-bold tracking-tight [font-family:var(--font-display)] group-hover:underline group-hover:decoration-[1.5px] group-hover:underline-offset-[6px]">
                     {p.title}
                   </span>
                   <span className="text-muted-foreground mt-2 block font-mono text-[11.5px]">{p.roles.join('  ·  ')}</span>

@@ -1,7 +1,6 @@
 import { ProjectComponents } from '@/components/projects/ProjectComponents';
-import { PixelIcon } from '@/components/os/PixelIcon';
+import { Icon } from '@/components/vos/icons';
 import { Page } from '@/components/os/Shell';
-import { projectIcons } from '@/config/Desk';
 import { siteConfig } from '@/config/Meta';
 import { projects } from '@/config/Projects';
 import { getProjectCaseStudyBySlug } from '@/lib/project';
@@ -64,12 +63,12 @@ export default async function ProjectPage({ params }: Props) {
           {String(i + 1).padStart(2, '0')} / {String(projects.length).padStart(2, '0')} · {p.kind}
         </p>
         <div className="mt-4 flex items-center gap-5">
-          <span className="win grid size-16 shrink-0 place-items-center">
-            <PixelIcon name={projectIcons[slug] ?? 'doc'} size={40} />
+          <span className="vos-appicon size-16 shrink-0">
+            <Icon name="files" size={28} />
           </span>
-          <h1 className="serif text-[clamp(3rem,8vw,4.6rem)] leading-[0.95] font-medium tracking-[-0.03em]">{p.title}</h1>
+          <h1 className="text-[clamp(2.8rem,7vw,4.4rem)] leading-[0.98] font-bold tracking-[-0.025em] [font-family:var(--font-display)]">{p.title}</h1>
         </div>
-        <p className="serif text-muted-foreground mt-6 text-[1.35rem] leading-[1.45] italic">{p.description}</p>
+        <p className="text-muted-foreground mt-5 text-[1.2rem] leading-[1.5]">{p.description}</p>
         <p className="text-muted-foreground mt-5 font-mono text-[12px]">{p.roles.join('  ·  ')}</p>
         {(p.live || p.github) && !p.parts && (
           <div className="mt-6 flex flex-wrap gap-3">
