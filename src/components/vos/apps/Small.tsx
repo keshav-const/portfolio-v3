@@ -9,6 +9,7 @@ import { useTheme } from 'next-themes';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../icons';
+import { nextTurn, onSky, setSkyMode, type SkyMode, skyMode } from '../sky';
 import { onSound, play, setSound, soundState } from '../sound';
 import { useGo } from '../useGo';
 
@@ -187,23 +188,41 @@ export function Settings({ onReset }: { onReset: () => void }) {
   const { theme, setTheme } = useTheme();
   const [snd, setSnd] = useState(soundState());
   useEffect(() => onSound(() => setSnd(soundState())), []);
+  const [sky, setSky] = useState<SkyMode>('clock');
+  useEffect(() => {
+    setSky(skyMode());
+    return onSky(() => setSky(skyMode()));
+  }, []);
+  const turn = nextTurn();
   const themes = [
+    { id: 'clock', label: 'Follow the clock', icon: 'clock' as const },
     { id: 'dark', label: 'Dusk', icon: 'moon' as const },
     { id: 'light', label: 'Day', icon: 'sun' as const },
     { id: 'system', label: 'Match system', icon: 'settings' as const },
   ];
+  const pick = (id: string) => {
+    if (id === 'clock') return setSkyMode('clock');
+    setSkyMode('manual');
+    setTheme(id);
+  };
+  const on = (id: string) => (id === 'clock' ? sky === 'clock' : sky === 'manual' && theme === id);
   return (
     <div className="h-full space-y-5 overflow-y-auto p-5 text-[14px]">
       <fieldset>
         <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">APPEARANCE</legend>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {themes.map((t) => (
-            <button key={t.id} type="button" aria-pressed={theme === t.id} onClick={() => setTheme(t.id)} className="vos-opt flex flex-col items-center gap-1.5 rounded-lg p-3 text-[13px]">
+            <button key={t.id} type="button" aria-pressed={on(t.id)} onClick={() => pick(t.id)} className="vos-opt flex flex-col items-center gap-1.5 rounded-lg p-3 text-[13px]">
               <Icon name={t.icon} size={20} />
               {t.label}
             </button>
           ))}
         </div>
+        <p className="mt-2 text-[12.5px] text-[var(--vos-dim)]" suppressHydrationWarning>
+          {sky === 'clock'
+            ? `Midday from 06:30, dusk from 17:00 on your clock. It turns to ${turn.to} at ${turn.at}.`
+            : 'Set by hand. Pick Follow the clock to let the sky change with the time of day.'}
+        </p>
       </fieldset>
       <fieldset>
         <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">SOUND</legend>

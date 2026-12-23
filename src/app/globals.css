@@ -1286,3 +1286,188 @@ select {
     transition: none;
   }
 }
+
+/* ---------- Viyat OS boot: the lander comes down onto Ekatva (Boot.tsx) ---------- */
+.vos-boot {
+  transition: opacity 420ms ease;
+}
+.vos-boot-lander {
+  animation: vos-descend 1650ms cubic-bezier(0.15, 0.55, 0.3, 1) both;
+}
+.vos-boot-lander > g {
+  animation: vos-settle 380ms 1650ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  transform-box: fill-box;
+}
+@keyframes vos-descend {
+  from {
+    transform: translate(-60px, -470px) rotate(-7deg);
+  }
+  70% {
+    transform: translate(-6px, -40px) rotate(1.5deg);
+  }
+  to {
+    transform: translate(0, 0) rotate(0);
+  }
+}
+@keyframes vos-settle {
+  40% {
+    transform: translate(500px, 503px) scaleY(0.94);
+  }
+  to {
+    transform: translate(500px, 500px);
+  }
+}
+.vos-boot-flame {
+  transform-origin: 50% 0;
+  transform-box: fill-box;
+  animation:
+    vos-flicker 90ms steps(2) infinite,
+    vos-cut 220ms 1600ms ease-in forwards;
+}
+@keyframes vos-flicker {
+  50% {
+    transform: scaleY(1.25) scaleX(0.85);
+  }
+}
+@keyframes vos-cut {
+  to {
+    opacity: 0;
+  }
+}
+.vos-boot-glow {
+  transform-origin: 500px 503px;
+  animation: vos-glow 1650ms ease-in both;
+}
+@keyframes vos-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  90% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.25;
+    transform: scale(1);
+  }
+}
+.vos-boot-dust {
+  transform-origin: 500px 500px;
+  opacity: 0;
+  animation: vos-dust 900ms 1600ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+@keyframes vos-dust {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.4, 0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6, 1.6) translateY(-4px);
+  }
+}
+.vos-boot-title {
+  animation: vos-card-in 500ms 1750ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.vos-boot-title .vos-boot-bar {
+  animation: vos-load 800ms 1800ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.vos-twinkle {
+  animation: vos-twinkle 1.8s ease-in-out infinite alternate;
+}
+@keyframes vos-twinkle {
+  to {
+    opacity: 0.15;
+  }
+}
+
+/* ---------- Viyat OS star chart: the window switcher (Chart.tsx) ---------- */
+.vos-chart {
+  background: radial-gradient(ellipse at 50% 46%, rgba(30, 18, 11, 0.86), rgba(8, 5, 3, 0.97));
+  animation: vos-fade 220ms ease-out;
+}
+:root:not(.dark) .vos-chart {
+  background: radial-gradient(ellipse at 50% 46%, rgba(246, 236, 222, 0.95), rgba(222, 206, 184, 0.98));
+}
+.vos-chart-orbit {
+  fill: none;
+  stroke: var(--vos-acc);
+  stroke-opacity: 0.16;
+  stroke-dasharray: 2 7;
+  animation: vos-orbit-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: 50% 46%;
+}
+@keyframes vos-orbit-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+.vos-chart-axis {
+  stroke: var(--vos-line);
+  stroke-dasharray: 1 6;
+}
+.vos-chart-line {
+  fill: none;
+  stroke: var(--vos-acc);
+  stroke-opacity: 0.45;
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+}
+.vos-chart-star {
+  fill: var(--vos-dim);
+}
+.vos-chart-star-on {
+  fill: var(--vos-acc);
+  filter: drop-shadow(0 0 6px var(--vos-acc));
+}
+.vos-win[data-chart] {
+  cursor: pointer;
+}
+.vos-win[data-chart='on'] {
+  border-color: var(--vos-acc);
+  box-shadow:
+    0 0 0 3px var(--vos-acc),
+    0 24px 60px rgba(10, 5, 2, 0.55);
+  filter: none;
+}
+.vos-win[data-chart='off'] {
+  filter: saturate(0.8) brightness(0.85);
+}
+.vos-chart-name {
+  color: var(--vos-dim2);
+  animation: vos-card-in 300ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.vos-chart-name.is-on {
+  color: var(--vos-acc);
+}
+.vos-chart-chip {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--vos-line);
+  background: var(--vos-panel);
+  color: var(--vos-ink);
+  font-size: 12.5px;
+  animation: vos-card-in 300ms 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.vos-chart-chip:hover {
+  border-color: var(--vos-acc);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vos-chart,
+  .vos-chart-orbit,
+  .vos-chart-name,
+  .vos-chart-chip {
+    animation: none;
+  }
+  .vos-win[data-chart] {
+    transition: none !important;
+  }
+}
+
+.vos:has(.vos-chart) .vos-hero,
+.vos:has(.vos-chart) ul[aria-label='Desktop'] {
+  opacity: 0;
+  transition: opacity 200ms ease;
+}

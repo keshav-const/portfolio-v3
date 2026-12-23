@@ -6,6 +6,7 @@ import { useTheme } from 'next-themes';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { kindOf, quip } from '../quips';
+import { setSkyMode } from '../sky';
 import { play, setSound, soundState } from '../sound';
 import { useGo } from '../useGo';
 import type { AppId } from '../wm';
@@ -32,7 +33,8 @@ const HELP = `Commands
   cat resume          read the résumé
   whoami · stack      who I am, what I use
   neofetch            the system card
-  theme day|dusk      switch the look
+  theme day|dusk|clock  switch the look, or follow your clock
+  chart               every open window, side by side (ctrl + backtick)
   sound on|off        clicks and blips
   history · clear · exit
 Or just ask a question in plain words.`;
@@ -181,10 +183,19 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
         }
         return say(socialLinks.map((l) => `${l.name.padEnd(9)} ${l.href.replace('mailto:', '')}`).join('\n'));
       case 'theme': {
+        if (arg === 'clock' || arg === 'auto') {
+          setSkyMode('clock');
+          return say('Following your clock: midday from 06:30, dusk from 17:00.');
+        }
         const next = arg === 'day' || arg === 'light' ? 'light' : arg === 'dusk' || arg === 'dark' || arg === 'night' ? 'dark' : resolvedTheme === 'dark' ? 'light' : 'dark';
+        setSkyMode('manual');
         setTheme(next);
         return say(next === 'dark' ? 'Dusk. The lamps come on.' : 'Day. Shades off.');
       }
+      case 'chart':
+      case 'windows':
+        window.dispatchEvent(new Event('vos:chart'));
+        return say('Star chart up. Arrows to move, Return to pick, Esc to leave. Ctrl+` does it from anywhere.');
       case 'sound': {
         const on = arg ? arg === 'on' : !soundState().on;
         setSound({ on });

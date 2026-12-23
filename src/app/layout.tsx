@@ -1,4 +1,5 @@
 import { Transit } from '@/components/os/Transit';
+import { SkyClock } from '@/components/vos/SkyClock';
 import UmamiAnalytics from '@/components/analytics/UmamiAnalytics';
 import { ThemeProvider } from '@/components/common/ThemeProviders';
 import { generateMetadata as getMetadata } from '@/config/Meta';
@@ -54,6 +55,7 @@ export default function RootLayout({
           >
             {children}
             <Transit />
+            <SkyClock />
             <UmamiAnalytics />
           </ThemeProvider>
         </body>

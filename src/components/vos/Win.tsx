@@ -3,6 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Icon, type IconName } from './icons';
+import type { Slot } from './Chart';
 import { MENU_H, type Win as WinT } from './wm';
 
 /*
@@ -61,6 +62,11 @@ export function Win({
   minW = 320,
   minH = 220,
   bodyClass = '',
+  chart = null,
+  chartGlide = false,
+  chartSel = false,
+  onChartPick,
+  onChartHover,
   children,
 }: {
   id: string;
@@ -78,6 +84,11 @@ export function Win({
   minW?: number;
   minH?: number;
   bodyClass?: string;
+  chart?: Slot | null; // where it sits in the star chart, while the chart is open
+  chartGlide?: boolean; // gliding into or back out of the chart
+  chartSel?: boolean;
+  onChartPick?: () => void;
+  onChartHover?: () => void;
   children: React.ReactNode;
 }) {
   const el = useRef<HTMLElement>(null);
@@ -260,6 +271,7 @@ export function Win({
           e.target === e.currentTarget && anim === 'rise' && setAnim('open')
         }
         className={`vos-win pointer-events-auto ${cls} ${mobile ? 'fixed inset-0 z-[60] rounded-none' : 'absolute'} ${busy ? 'select-none' : ''}`}
+        data-chart={chart ? (chartSel ? 'on' : 'off') : undefined}
         style={
           mobile
             ? undefined
@@ -269,6 +281,13 @@ export function Win({
                 width: win.w,
                 height: win.h,
                 zIndex: win.z,
+                ...(chart || chartGlide
+                  ? {
+                      transformOrigin: '0 0',
+                      transform: chart ? `translate(${chart.x - win.x}px, ${chart.y - win.y}px) scale(${chart.s})` : 'none',
+                      transition: 'transform 360ms cubic-bezier(0.2, 0.85, 0.25, 1), box-shadow 180ms ease, filter 180ms ease',
+                    }
+                  : null),
               }
         }
       >
@@ -344,7 +363,17 @@ export function Win({
             </footer>
           )}
         </div>
-        {!mobile && (
+        {chart && (
+          // in the chart the window is a picture of itself: one click picks it
+          <span
+            aria-hidden
+            className="absolute inset-0 z-30 cursor-pointer rounded-[inherit]"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={onChartPick}
+            onPointerEnter={onChartHover}
+          />
+        )}
+        {!mobile && !chart && (
           <>
             {EDGES.map((d) => (
               <span

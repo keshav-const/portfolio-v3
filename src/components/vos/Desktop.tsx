@@ -3,14 +3,17 @@
 import { heroConfig } from '@/config/Hero';
 import { resumeConfig } from '@/config/Resume';
 import { useTheme } from 'next-themes';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
+import { Boot } from './Boot';
+import { ChartBackdrop, type Slot, chartLayout } from './Chart';
 import { Toasts } from './Toasts';
 import { Win, launchFrom } from './Win';
 import { Files, type NotePreview } from './apps/Files';
 import { About, Mail, Resume, Settings, Viyat } from './apps/Small';
 import { Terminal } from './apps/Terminal';
 import { Icon, type IconName } from './icons';
+import { setSkyMode } from './sky';
 import { onSound, play, setSound, soundState } from './sound';
 import { toast } from './toast';
 import { APPS, type AppId, useWindows } from './wm';
@@ -65,48 +68,6 @@ function Clock() {
   return <span suppressHydrationWarning>{t}</span>;
 }
 
-function Boot() {
-  const [s, setS] = useState<'off' | 'on' | 'out'>('off');
-  useEffect(() => {
-    let seen = false;
-    try {
-      seen = sessionStorage.getItem('vos-booted') === '1';
-      sessionStorage.setItem('vos-booted', '1');
-    } catch {}
-    if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-      return;
-    setS('on');
-    const a = setTimeout(() => setS('out'), 1100);
-    const b = setTimeout(() => setS('off'), 1500);
-    const skip = () => setS('out');
-    window.addEventListener('pointerdown', skip, { once: true });
-    window.addEventListener('keydown', skip, { once: true });
-    return () => {
-      clearTimeout(a);
-      clearTimeout(b);
-      window.removeEventListener('pointerdown', skip);
-      window.removeEventListener('keydown', skip);
-    };
-  }, []);
-  if (s === 'off') return null;
-  return (
-    <div
-      aria-hidden
-      className={`vos-boot fixed inset-0 z-[90] grid place-items-center ${s === 'out' ? 'vos-boot-out' : ''}`}
-    >
-      <div className="flex flex-col items-center gap-5">
-        <span className="text-[#f0a43a]">
-          <Icon name="logo" size={56} strokeWidth={1.3} />
-        </span>
-        <p className="text-[15px] tracking-[0.3em] text-[#efe2d3]">VIYAT OS</p>
-        <span className="block h-[3px] w-40 overflow-hidden rounded-full bg-[#2a1d14]">
-          <span className="vos-boot-bar block h-full bg-[#f0a43a]" />
-        </span>
-      </div>
-    </div>
-  );
-}
-
 export default function Desktop({ notes }: { notes: NotePreview[] }) {
   const wm = useWindows();
   const mobile = useMobile();
@@ -121,12 +82,11 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
   useEffect(() => setMounted(true), []);
   const day = mounted && resolvedTheme === 'light';
   const turn = () => {
+    setSkyMode('manual');
     setTheme(day ? 'dark' : 'light');
     toast({
       title: day ? 'Dusk on Ekatva' : 'Midday on Ekatva',
-      body: day
-        ? 'The sun is going down behind the fort.'
-        : 'The sun is up over the fort field.',
+      body: `${day ? 'The sun is going down behind the fort.' : 'The sun is up over the fort field.'} Set by hand now; Settings can hand it back to your clock.`,
       icon: day ? 'moon' : 'sun',
     });
   };
@@ -190,9 +150,77 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
     };
   }, []);
 
+  // the star chart (window switcher): Ctrl+` or ⌥/Alt+Tab, held to step through, let go to pick
+  const [chart, setChart] = useState<{
+    ids: AppId[];
+    slots: Record<string, Slot>;
+    sel: number;
+    held: boolean;
+  } | null>(null);
+  const [glide, setGlide] = useState(false);
+  const chartRef = useRef(chart);
+  chartRef.current = chart;
+  const openChart = (held = false) => {
+    if (!wm.wins || mobile) return;
+    const ws = wm.wins;
+    const ids = (Object.keys(APPS) as AppId[])
+      .filter((id) => ws[id].open && !ws[id].min)
+      .sort((a, b) => ws[b].z - ws[a].z);
+    play('open');
+    setCtx(null);
+    setMenu(false);
+    setGlide(true);
+    // start on the window behind the front one, so one press and release swaps the two
+    setChart({
+      ids,
+      slots: chartLayout(ids, ws),
+      sel: ids.length > 1 ? 1 : 0,
+      held,
+    });
+  };
+  const closeChart = (pick?: AppId) => {
+    if (pick) wm.open(pick);
+    else play('close');
+    setChart(null);
+    setTimeout(() => setGlide(false), 380);
+  };
+  const step = (d: number) =>
+    setChart((c) =>
+      c && c.ids.length
+        ? { ...c, sel: (c.sel + d + c.ids.length) % c.ids.length }
+        : c,
+    );
+  useEffect(() => {
+    const go = () => (chartRef.current ? closeChart() : openChart());
+    window.addEventListener('vos:chart', go);
+    return () => window.removeEventListener('vos:chart', go);
+  });
+
   // ⌘K / Ctrl+K opens the Terminal from anywhere on the desk
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      const c = chartRef.current;
+      const chartKey =
+        (e.ctrlKey && e.key === '`') || (e.altKey && e.key === 'Tab');
+      if (chartKey) {
+        e.preventDefault();
+        if (!c) openChart(true);
+        else step(e.shiftKey ? -1 : 1);
+        return;
+      }
+      if (c) {
+        if (['ArrowRight', 'ArrowDown', 'Tab'].includes(e.key)) {
+          e.preventDefault();
+          step(e.shiftKey && e.key === 'Tab' ? -1 : 1);
+        } else if (['ArrowLeft', 'ArrowUp'].includes(e.key)) {
+          e.preventDefault();
+          step(-1);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          closeChart(c.ids[c.sel]);
+        } else if (e.key === 'Escape') closeChart();
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         wm.open('terminal');
@@ -202,9 +230,19 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         setCtx(null);
       }
     };
+    // letting go of the held key picks the window that is lit
+    const up = (e: KeyboardEvent) => {
+      const c = chartRef.current;
+      if (c?.held && (e.key === 'Control' || e.key === 'Alt'))
+        closeChart(c.ids[c.sel]);
+    };
     window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [wm]);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', k);
+      window.removeEventListener('keyup', up);
+    };
+  });
 
   const { wins, focus } = wm;
   const body = (id: AppId) => {
@@ -368,6 +406,17 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                 {snd ? 'Turn sound off' : 'Turn sound on'}
               </button>
               <hr className="my-1 border-[var(--vos-line)]" />
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => openChart()}
+                className="vos-mi"
+              >
+                Star chart{' '}
+                <kbd className="float-right font-mono text-[11px] opacity-60">
+                  ctrl `
+                </kbd>
+              </button>
               <button
                 role="menuitem"
                 type="button"
@@ -569,6 +618,21 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
       <div
         className={`pointer-events-none absolute inset-0 ${mobile ? 'z-[60]' : 'z-[10]'}`}
       >
+        {chart && (
+          <ChartBackdrop
+            ids={chart.ids}
+            slots={chart.slots}
+            sel={chart.sel}
+            others={(Object.keys(APPS) as AppId[])
+              .filter((id) => !chart.ids.includes(id))
+              .map((id) => ({
+                id,
+                min: Boolean(wins?.[id].open && wins[id].min),
+              }))}
+            onClose={() => closeChart()}
+            onOpen={(id) => closeChart(id)}
+          />
+        )}
         {wins &&
           (Object.keys(APPS) as AppId[])
             .filter((id) => !mobile || focus === id)
@@ -587,6 +651,15 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                 onMin={() => wm.minimise(id)}
                 minW={id === 'resume' ? 380 : 320}
                 bodyClass={id === 'terminal' ? 'vos-term-bg' : ''}
+                chart={chart?.slots[id] ?? null}
+                chartGlide={glide}
+                chartSel={Boolean(chart && chart.ids[chart.sel] === id)}
+                onChartPick={() => closeChart(id)}
+                onChartHover={() =>
+                  setChart((c) =>
+                    c ? { ...c, sel: c.ids.indexOf(id), held: false } : c,
+                  )
+                }
               >
                 {body(id)}
               </Win>
@@ -638,6 +711,17 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
             onClick={() => turn()}
           >
             {day ? 'Turn to dusk' : 'Turn to day'}
+          </button>
+          <button
+            role="menuitem"
+            type="button"
+            onClick={() => openChart()}
+            className="vos-mi"
+          >
+            Star chart{' '}
+            <kbd className="float-right font-mono text-[11px] opacity-60">
+              ctrl `
+            </kbd>
           </button>
           <button
             role="menuitem"
@@ -722,6 +806,20 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
               </button>
             ),
           )}
+          <span aria-hidden className="mx-1 h-8 w-px bg-[var(--vos-line)]" />
+          <button
+            type="button"
+            onClick={() => (chart ? closeChart() : openChart())}
+            aria-label="Star chart: every open window"
+            aria-pressed={Boolean(chart)}
+            className="vos-dockbtn group relative"
+            data-front={Boolean(chart)}
+          >
+            <Icon name="windows" size={22} />
+            <span className="vos-tip" aria-hidden>
+              Star chart · ctrl `
+            </span>
+          </button>
         </nav>
       )}
     </div>
