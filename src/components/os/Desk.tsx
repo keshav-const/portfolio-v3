@@ -69,6 +69,10 @@ function DeskIcon({
   onPos: (p: [number, number], done: boolean) => void;
 }) {
   const router = useTransitionRouter();
+  const open = () => {
+    window.dispatchEvent(new CustomEvent('kl1:go', { detail: item.href }));
+    router.push(item.href);
+  };
   const drag = useRef<{ sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
   const moved = useRef(false);
   return (
@@ -99,10 +103,10 @@ function DeskIcon({
         if (moved.current) return;
         onSelect();
         // one tap opens on touch screens; a mouse needs a double-click, like a desk
-        if ((e.nativeEvent as PointerEvent).pointerType === 'touch') router.push(item.href);
+        if ((e.nativeEvent as PointerEvent).pointerType === 'touch') open();
       }}
-      onDoubleClick={() => !moved.current && router.push(item.href)}
-      onKeyDown={(e) => e.key === 'Enter' && router.push(item.href)}
+      onDoubleClick={() => !moved.current && open()}
+      onKeyDown={(e) => e.key === 'Enter' && open()}
       style={{ transform: `translate(${pos[0]}px, ${pos[1]}px)` }}
       className="group relative z-10 flex w-[5.5rem] cursor-default touch-none flex-col items-center gap-1.5 py-1.5 outline-none"
       aria-label={`${item.label}: ${item.note}`}

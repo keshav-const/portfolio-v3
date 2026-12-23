@@ -1,3 +1,4 @@
+import { Transit } from '@/components/os/Transit';
 import UmamiAnalytics from '@/components/analytics/UmamiAnalytics';
 import { ThemeProvider } from '@/components/common/ThemeProviders';
 import { generateMetadata as getMetadata } from '@/config/Meta';
@@ -40,6 +41,7 @@ export default function RootLayout({
             disableTransitionOnChange
           >
             {children}
+            <Transit />
             <UmamiAnalytics />
           </ThemeProvider>
         </body>

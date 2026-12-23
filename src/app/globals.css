@@ -592,20 +592,46 @@ html {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-/* moving between pages: the old screen drops back a little and the new one rises in, like a window opening */
-@keyframes vt-out {
-  to { opacity: 0; transform: scale(0.985); }
-}
-@keyframes vt-in {
-  from { opacity: 0; transform: translateY(10px); }
-}
-::view-transition-old(root) {
-  animation: vt-out 0.18s ease-in both;
-}
+/* the switch itself is instant: the board in Transit.tsx covers it */
+::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: vt-in 0.28s 0.06s ease-out both;
+  animation: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) { animation: none; }
+/* ---------- the trip between pages (Transit.tsx) ---------- */
+@keyframes transit-in {
+  from { opacity: 0; }
+}
+.transit-in {
+  animation: transit-in 0.12s ease-out;
+}
+@keyframes transit-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.transit-trace {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: transit-draw 0.28s ease-out forwards;
+}
+@keyframes transit-run {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}
+.transit-packet {
+  offset-distance: 0%;
+  offset-rotate: auto;
+  animation: transit-run 0.42s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+}
+@keyframes transit-fill {
+  to { background: var(--signal); }
+}
+.transit-cell {
+  animation: transit-fill 0.08s steps(1) forwards;
+}
+@keyframes transit-led {
+  0%, 60% { opacity: 0.2; }
+  100% { opacity: 1; }
+}
+.transit-led {
+  animation: transit-led 0.55s steps(1) forwards;
 }

@@ -146,6 +146,7 @@ export function Console({ chatEnabled, onReady }: { chatEnabled: boolean; onRead
     const r = ROUTES[word];
     if (r) {
       await type(r.say);
+      window.dispatchEvent(new CustomEvent('kl1:go', { detail: r.href }));
       setTimeout(() => router.push(r.href), 220);
       return;
     }
