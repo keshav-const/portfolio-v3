@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
     if (!apiKey) {
       console.error('GEMINI_API_KEY not configured');
       return NextResponse.json(
-        { error: 'AI service not configured', kind: 'offline' },
+        { error: 'AI service not configured', kind: 'offline', reason: 'no key on the server' },
         { status: 503 },
       );
     }
@@ -184,6 +184,7 @@ export async function POST(request: NextRequest) {
     // passed straight back, since retrying it only spends more of the quota.
     let response: Response | null = null;
     let kind: 'quota' | 'upstream' | 'timeout' | 'offline' | null = null;
+    let reason = '';
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         response = await fetch(geminiUrl, {
@@ -195,17 +196,33 @@ export async function POST(request: NextRequest) {
         if (response.ok) { kind = null; break; }
         // 429: the quota is spent; 400/401/403/404: a bad key or a retired model, i.e. not set up; 5xx: the service
         kind = response.status === 429 ? 'quota' : [400, 401, 403, 404].includes(response.status) ? 'offline' : 'upstream';
-        console.error('Gemini API error:', response.status);
+        // what Google said, for the Vercel logs and a short non-secret note under the Terminal's reply
+        let detail = '';
+        try {
+          detail = ((await response.clone().json())?.error?.message as string) || '';
+        } catch {}
+        console.error('Gemini API error:', response.status, detail);
+        reason =
+          response.status === 404
+            ? `model ${model} not found`
+            : response.status === 429
+              ? 'Gemini quota'
+              : [400, 401, 403].includes(response.status)
+                ? /api key/i.test(detail)
+                  ? 'Gemini rejected the key'
+                  : `Gemini said ${response.status}`
+                : `Gemini ${response.status}`;
         if (kind !== 'upstream') break;
       } catch (e) {
         kind = 'timeout';
+        reason = 'no answer in 20 s';
         console.error('Gemini request failed:', e);
       }
       await new Promise((r) => setTimeout(r, 600));
     }
     if (kind || !response) {
       const k = kind || 'upstream';
-      return NextResponse.json({ error: 'The assistant is unavailable', kind: k }, { status: k === 'quota' ? 429 : k === 'offline' ? 503 : 502 });
+      return NextResponse.json({ error: 'The assistant is unavailable', kind: k, reason }, { status: k === 'quota' ? 429 : k === 'offline' ? 503 : 502 });
     }
     const upstream = response;
 

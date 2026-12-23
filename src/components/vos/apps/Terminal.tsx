@@ -47,7 +47,7 @@ const NEOFETCH = () => `      .-~~~-.        ${heroConfig.name}
                      Edu     LNMIIT Jaipur, ECE 2022–26
                      Theme   dusk on Ekatva`;
 
-export function Terminal({ chatEnabled, openApp, closeSelf }: { chatEnabled: boolean; openApp: (id: AppId) => void; closeSelf: () => void }) {
+export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void; closeSelf: () => void }) {
   const go = useGo();
   const { resolvedTheme, setTheme } = useTheme();
   const [lines, setLines] = useState<Line[]>([]);
@@ -82,9 +82,10 @@ export function Terminal({ chatEnabled, openApp, closeSelf }: { chatEnabled: boo
     const lid = push('sys', quip('thinking'), { busy: true });
     setBusy(true);
     let acc = '';
-    const fail = (k: Parameters<typeof quip>[0]) => {
+    const fail = (k: Parameters<typeof quip>[0], why?: string) => {
       play('error');
-      patch(lid, { busy: false, text: acc ? `${acc}\n\n${quip(k)}` : quip(k), tone: 'warn' });
+      const line = why ? `${quip(k)}\n(${why})` : quip(k);
+      patch(lid, { busy: false, text: acc ? `${acc}\n\n${line}` : line, tone: 'warn' });
     };
     try {
       const res = await fetch('/api/chat', {
@@ -93,11 +94,11 @@ export function Terminal({ chatEnabled, openApp, closeSelf }: { chatEnabled: boo
         body: JSON.stringify({ message: q, history: history.current.slice(-10) }),
       });
       if (!res.ok || !res.body) {
-        let body: { kind?: string } | undefined;
+        let body: { kind?: string; reason?: string } | undefined;
         try {
           body = await res.json();
         } catch {}
-        return fail(kindOf(res.status, body));
+        return fail(kindOf(res.status, body), body?.reason);
       }
       const reader = res.body.getReader();
       const dec = new TextDecoder();
@@ -218,17 +219,14 @@ export function Terminal({ chatEnabled, openApp, closeSelf }: { chatEnabled: boo
     }
     // one unknown word that looks like a command; longer text is a question
     if (!cmd.includes(' ') && !cmd.endsWith('?') && cmd.length < 16) {
-      if (!chatEnabled) {
-        play('error');
-        return say(quip('unknown'), { tone: 'warn' });
-      }
+      play('error');
+      return say(quip('unknown'), { tone: 'warn' });
     }
-    if (chatEnabled) return ask(cmd);
-    play('error');
-    return say(quip('offline'), { tone: 'warn' });
+    // questions always go to the server: it knows whether it has a key, even when this page was built before one was added
+    return ask(cmd);
   };
 
-  const CHIPS = ['help', 'ls', 'open files', 'cat resume', 'neofetch', chatEnabled ? 'What is Rasta?' : 'whoami'];
+  const CHIPS = ['help', 'ls', 'open files', 'cat resume', 'neofetch', 'What did he build at Hero Vired?'];
 
   return (
     <div className="vos-term flex h-full flex-col" onClick={() => input.current?.focus()}>
@@ -289,7 +287,7 @@ export function Terminal({ chatEnabled, openApp, closeSelf }: { chatEnabled: boo
               setLines([]);
             }
           }}
-          placeholder={chatEnabled ? 'type help, or ask a question' : 'type help'}
+          placeholder="type help, or ask a question"
           autoComplete="off"
           spellCheck={false}
           autoFocus

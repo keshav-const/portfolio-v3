@@ -82,7 +82,7 @@ function Boot() {
   );
 }
 
-export default function Desktop({ chatEnabled, notes }: { chatEnabled: boolean; notes: NotePreview[] }) {
+export default function Desktop({ notes }: { notes: NotePreview[] }) {
   const wm = useWindows();
   const mobile = useMobile();
   const { resolvedTheme, setTheme } = useTheme();
@@ -114,7 +114,7 @@ export default function Desktop({ chatEnabled, notes }: { chatEnabled: boolean; 
       case 'files':
         return <Files notes={notes} />;
       case 'terminal':
-        return <Terminal chatEnabled={chatEnabled} openApp={wm.open} closeSelf={() => wm.close('terminal')} />;
+        return <Terminal openApp={wm.open} closeSelf={() => wm.close('terminal')} />;
       case 'resume':
         return <Resume mobile={mobile} />;
       case 'mail':
