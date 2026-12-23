@@ -115,6 +115,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: 'Too many requests. Please try again later.',
+          kind: 'rate',
           retryAfter: RATE_LIMIT_WINDOW / 1000,
         },
         {
@@ -132,8 +133,8 @@ export async function POST(request: NextRequest) {
     if (!apiKey) {
       console.error('GEMINI_API_KEY not configured');
       return NextResponse.json(
-        { error: 'AI service not configured' },
-        { status: 500 },
+        { error: 'AI service not configured', kind: 'offline' },
+        { status: 503 },
       );
     }
 
@@ -175,19 +176,38 @@ export async function POST(request: NextRequest) {
       },
     };
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse&key=${apiKey}`;
+    // The model can be changed without a deploy of new code (GEMINI_MODEL); the key goes in a header, not the URL.
+    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
 
-    const response = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(requestBody),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Gemini API error: ${response.status}`);
+    // One retry for a busy or failing upstream (500/502/503/504) and for a timeout; a quota error (429) is
+    // passed straight back, since retrying it only spends more of the quota.
+    let response: Response | null = null;
+    let kind: 'quota' | 'upstream' | 'timeout' | 'offline' | null = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        response = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(20000),
+        });
+        if (response.ok) { kind = null; break; }
+        // 429: the quota is spent; 400/401/403/404: a bad key or a retired model, i.e. not set up; 5xx: the service
+        kind = response.status === 429 ? 'quota' : [400, 401, 403, 404].includes(response.status) ? 'offline' : 'upstream';
+        console.error('Gemini API error:', response.status);
+        if (kind !== 'upstream') break;
+      } catch (e) {
+        kind = 'timeout';
+        console.error('Gemini request failed:', e);
+      }
+      await new Promise((r) => setTimeout(r, 600));
     }
+    if (kind || !response) {
+      const k = kind || 'upstream';
+      return NextResponse.json({ error: 'The assistant is unavailable', kind: k }, { status: k === 'quota' ? 429 : k === 'offline' ? 503 : 502 });
+    }
+    const upstream = response;
 
     const encoder = new TextEncoder();
 
@@ -210,11 +230,11 @@ export async function POST(request: NextRequest) {
             },
           });
 
-          if (!response.body) {
+          if (!upstream.body) {
             throw new Error('No response body');
           }
 
-          const reader = response.body.getReader();
+          const reader = upstream.body.getReader();
           const decoder = new TextDecoder();
 
           while (true) {
@@ -229,7 +249,7 @@ export async function POST(request: NextRequest) {
           controller.close();
         } catch (error) {
           console.error('Streaming error:', error);
-          const errorData = `data: ${JSON.stringify({ error: 'Stream error occurred' })}\n\n`;
+          const errorData = `data: ${JSON.stringify({ error: 'Stream error occurred', kind: 'stream' })}\n\n`;
           controller.enqueue(encoder.encode(errorData));
           controller.close();
         }
@@ -254,6 +274,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: 'Invalid request data',
+          kind: 'bad',
           details: error.errors,
         },
         { status: 400 },
@@ -261,7 +282,7 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: 'Internal server error', kind: 'upstream' },
       { status: 500 },
     );
   }
