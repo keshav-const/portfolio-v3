@@ -3,6 +3,9 @@ import { createParser } from 'eventsource-parser';
 import { NextRequest, NextResponse } from 'next/server';
 import * as z from 'zod';
 
+// the model fallbacks can take a while when Google is busy
+export const maxDuration = 30;
+
 const rateLimitStore = new Map<string, { count: number; resetTime: number }>();
 
 const RATE_LIMIT_WINDOW = 60 * 1000;
@@ -61,7 +64,8 @@ function sanitizeInput(input: string): string {
 }
 
 // Current models first; the list is only a starting guess, Google's own list fills in the rest.
-const FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
+// a lite model second: when the full one is busy, the lite one usually is not
+const FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
 let workingModel: string | null = null;
 
 // Ask Google which models this key can call, newest Flash first (lite after full, previews last).
@@ -209,62 +213,69 @@ export async function POST(request: NextRequest) {
     // the newest Flash. The one that worked is remembered for this server instance. The key goes in a header.
     const candidates = [...new Set([process.env.GEMINI_MODEL, workingModel, ...FALLBACK_MODELS].filter(Boolean) as string[])];
 
-    // One retry for a busy or failing upstream (500/502/503/504) and for a timeout; a quota error (429) is
-    // passed straight back, since retrying it only spends more of the quota.
+    // A busy model (500/502/503/504), a timeout or a spent per-model quota (429) moves on to the next model,
+    // after one short retry for the busy case; a missing or retired model (404) moves on at once and, the first
+    // time, adds whatever Google lists for the key. A rejected key stops straight away: no model will help.
+    // Everything stops after ~25 s so the Terminal is never left waiting.
     let response: Response | null = null;
     let kind: 'quota' | 'upstream' | 'timeout' | 'offline' | null = null;
     let reason = '';
     let listed = false;
-    for (let mi = 0; mi < candidates.length && mi < 8; mi++) {
+    const tried: string[] = [];
+    const t0 = Date.now();
+    outer: for (let mi = 0; mi < candidates.length && mi < 8; mi++) {
       const model = candidates[mi];
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
       for (let attempt = 0; attempt < 2; attempt++) {
+        const left = 25000 - (Date.now() - t0);
+        if (left < 2500) break outer;
         try {
           response = await fetch(geminiUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
             body: JSON.stringify(requestBody),
-            signal: AbortSignal.timeout(20000),
+            signal: AbortSignal.timeout(Math.min(12000, left)),
           });
-          if (response.ok) { kind = null; break; }
-          // 429: the quota is spent; 400/401/403/404: a bad key or a retired model, i.e. not set up; 5xx: the service
-          kind = response.status === 429 ? 'quota' : [400, 401, 403, 404].includes(response.status) ? 'offline' : 'upstream';
-          // what Google said, for the Vercel logs and a short non-secret note under the Terminal's reply
+          if (response.ok) {
+            kind = null;
+            break;
+          }
+          const st = response.status;
           let detail = '';
           try {
             detail = ((await response.clone().json())?.error?.message as string) || '';
           } catch {}
-          console.error('Gemini API error:', model, response.status, detail);
-          reason =
-            response.status === 404
-              ? `model ${model} not found`
-              : response.status === 429
-                ? 'Gemini quota'
-                : [400, 401, 403].includes(response.status)
-                  ? /api key/i.test(detail)
-                    ? 'Gemini rejected the key'
-                    : `Gemini said ${response.status}`
-                  : `Gemini ${response.status}`;
-          if (kind !== 'upstream') break;
+          // what Google said goes to the Vercel logs; a short non-secret note goes under the Terminal's reply
+          console.error('Gemini API error:', model, st, detail);
+          if ([400, 401, 403].includes(st) && /api key|permission|unauthori[sz]ed/i.test(detail)) {
+            kind = 'offline';
+            reason = 'Gemini rejected the key';
+            break outer;
+          }
+          kind = st === 429 ? 'quota' : [400, 404].includes(st) ? 'offline' : 'upstream';
+          reason = st === 404 ? `model ${model} not found` : st === 429 ? 'Gemini quota' : st === 503 ? 'Gemini busy' : `Gemini ${st}`;
+          // busy: one quick second try on the same model; anything else: next model
+          if (kind !== 'upstream' || attempt === 1) break;
         } catch (e) {
           kind = 'timeout';
-          reason = 'no answer in 20 s';
-          console.error('Gemini request failed:', e);
+          reason = 'no answer in time';
+          console.error('Gemini request failed:', model, e);
+          break;
         }
-        await new Promise((r) => setTimeout(r, 600));
+        await new Promise((r) => setTimeout(r, 700));
       }
+      tried.push(model);
       if (!kind && response?.ok) {
         workingModel = model;
         break;
       }
-      // only a missing or retired model is worth trying the next name for
-      const missing = response?.status === 404 || (response?.status === 400 && /model/i.test(reason + ''));
-      if (!missing) break;
-      if (!listed) {
+      if (workingModel === model) workingModel = null;
+      if (!listed && (response?.status === 404 || mi === candidates.length - 1)) {
         listed = true;
         for (const m of await listModels(apiKey)) if (!candidates.includes(m)) candidates.splice(mi + 1, 0, m);
       }
     }
+    if (kind && tried.length > 1) reason = `${reason}; tried ${tried.length} models`;
     if (kind || !response) {
       const k = kind || 'upstream';
       return NextResponse.json({ error: 'The assistant is unavailable', kind: k, reason }, { status: k === 'quota' ? 429 : k === 'offline' ? 503 : 502 });
