@@ -9,7 +9,20 @@ import { play } from './sound';
  * size, and a stacking order. The layout is kept for the browser session, so going to a project page and
  * coming back finds the desk as it was left. First-time places are worked out from the screen size.
  */
-export type AppId = 'files' | 'terminal' | 'resume' | 'mail' | 'settings' | 'about' | 'viyat';
+export type AppId =
+  | 'files'
+  | 'terminal'
+  | 'resume'
+  | 'mail'
+  | 'settings'
+  | 'about'
+  | 'viyat'
+  | 'calculator'
+  | 'clock'
+  | 'notepad'
+  | 'snake'
+  | 'mines'
+  | 'noughts';
 
 export interface Win {
   open: boolean;
@@ -19,22 +32,34 @@ export interface Win {
   w: number;
   h: number;
   z: number;
+  // filled or snapped: the place and size to go back to (kept, so a reload remembers the window is filled)
+  prev?: { x: number; y: number; w: number; h: number } | null;
+  desk?: number; // which of the desks it lives on (0, 1, 2)
 }
 
 export type Wins = Record<AppId, Win>;
 
-export const APPS: Record<AppId, { title: string; icon: AppId | 'logo' }> = {
-  files: { title: 'Files', icon: 'files' },
-  terminal: { title: 'Terminal', icon: 'terminal' },
-  resume: { title: 'Résumé.pdf', icon: 'resume' },
-  mail: { title: 'Mail', icon: 'mail' },
-  about: { title: 'About Keshav', icon: 'about' },
-  viyat: { title: 'Viyat', icon: 'viyat' },
-  settings: { title: 'Settings', icon: 'settings' },
+export type Kind = 'work' | 'tool' | 'game';
+export const APPS: Record<AppId, { title: string; icon: AppId | 'logo'; kind: Kind }> = {
+  files: { title: 'Files', icon: 'files', kind: 'work' },
+  terminal: { title: 'Terminal', icon: 'terminal', kind: 'work' },
+  resume: { title: 'Resume.pdf', icon: 'resume', kind: 'work' },
+  mail: { title: 'Mail', icon: 'mail', kind: 'work' },
+  about: { title: 'About Keshav', icon: 'about', kind: 'work' },
+  viyat: { title: 'Viyat', icon: 'viyat', kind: 'game' },
+  settings: { title: 'Settings', icon: 'settings', kind: 'tool' },
+  calculator: { title: 'Calculator', icon: 'calculator', kind: 'tool' },
+  clock: { title: 'Clock', icon: 'clock', kind: 'tool' },
+  notepad: { title: 'Notepad', icon: 'notepad', kind: 'tool' },
+  snake: { title: 'Snake', icon: 'snake', kind: 'game' },
+  mines: { title: 'Mines', icon: 'mines', kind: 'game' },
+  noughts: { title: 'Noughts & Crosses', icon: 'noughts', kind: 'game' },
 };
+export const DESKS = 3;
 
 export const MENU_H = 34;
 const KEY = 'vos-wins-v2'; // v2: the Viyat window grew to hold the game
+const DESK_KEY = 'vos-desk';
 
 function initial(vw: number, vh: number): Wins {
   const top = MENU_H + 16;
@@ -57,6 +82,12 @@ function initial(vw: number, vh: number): Wins {
     // the game plays inside this window, so it starts large
     viyat: c(Math.round(vw * 0.62), Math.round(vh * 0.68), Math.round(vw * 0.19), top + 20),
     settings: c(460, 460, vw - 520, top + 40),
+    calculator: c(320, 470, vw - 400, top + 60),
+    clock: c(520, 520, Math.round(vw / 2 - 260), top + 30),
+    notepad: c(560, 460, Math.round(vw / 2 - 200), top + 60),
+    snake: c(520, 600, Math.round(vw / 2 - 260), top + 10),
+    mines: c(520, 600, Math.round(vw / 2 - 220), top + 10),
+    noughts: c(440, 540, Math.round(vw / 2 - 220), top + 30),
   };
 }
 
@@ -64,6 +95,9 @@ export function useWindows() {
   const [wins, setWins] = useState<Wins | null>(null);
   const [focus, setFocus] = useState<AppId | null>(null);
   const zTop = useRef(10);
+  const [desk, setDeskState] = useState(0);
+  const deskRef = useRef(0);
+  deskRef.current = desk;
 
   useEffect(() => {
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -79,7 +113,16 @@ export function useWindows() {
     zTop.current = Math.max(10, ...Object.values(w).map((x) => x.z));
     setWins(w);
     setFocus(f);
+    try {
+      setDeskState(Math.min(DESKS - 1, Math.max(0, Number(sessionStorage.getItem(DESK_KEY)) || 0)));
+    } catch {}
   }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(DESK_KEY, String(desk));
+    } catch {}
+  }, [desk]);
 
   useEffect(() => {
     if (!wins) return;
@@ -117,16 +160,41 @@ export function useWindows() {
     [set],
   );
 
+  // a window that is open on another desk takes you to that desk; a closed or minimised one comes to this desk
   const open = useCallback(
     (id: AppId) => {
       if (wins && (!wins[id].open || wins[id].min)) play('open');
       zTop.current += 1;
       const z = zTop.current;
-      setWins((ws) => (ws ? { ...ws, [id]: { ...ws[id], open: true, min: false, z } } : ws));
+      const w = wins?.[id];
+      const there = w && w.open && !w.min ? (w.desk ?? 0) : deskRef.current;
+      if (there !== deskRef.current) setDeskState(there);
+      setWins((ws) => (ws ? { ...ws, [id]: { ...ws[id], open: true, min: false, z, desk: there } } : ws));
       setFocus(id);
     },
     [wins],
   );
+
+  // the front window of the desk you land on gets the focus
+  const setDesk = useCallback(
+    (n: number) => {
+      const d = ((n % DESKS) + DESKS) % DESKS;
+      if (d === deskRef.current) return;
+      play('click');
+      setDeskState(d);
+      if (!wins) return;
+      const top = (Object.keys(wins) as AppId[])
+        .filter((id) => wins[id].open && !wins[id].min && (wins[id].desk ?? 0) === d)
+        .sort((a, b) => wins[b].z - wins[a].z)[0];
+      setFocus(top ?? null);
+    },
+    [wins],
+  );
+
+  const moveToDesk = useCallback((id: AppId, n: number) => {
+    setWins((ws) => (ws ? { ...ws, [id]: { ...ws[id], desk: n } } : ws));
+    setFocus((f) => (f === id ? null : f));
+  }, []);
 
   const close = useCallback(
     (id: AppId) => {
@@ -175,7 +243,8 @@ export function useWindows() {
     const w = initial(window.innerWidth, window.innerHeight);
     setWins(w);
     setFocus(w.files.open ? 'files' : null);
+    setDeskState(0);
   }, []);
 
-  return { wins, focus, set, raise, open, close, minimise, toggle, reset, closeAll };
+  return { wins, focus, set, raise, open, close, minimise, toggle, reset, closeAll, desk, setDesk, moveToDesk };
 }

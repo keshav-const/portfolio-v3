@@ -67,6 +67,7 @@ export function Win({
   chartSel = false,
   onChartPick,
   onChartHover,
+  away = false,
   children,
 }: {
   id: string;
@@ -89,6 +90,7 @@ export function Win({
   chartSel?: boolean;
   onChartPick?: () => void;
   onChartHover?: () => void;
+  away?: boolean; // on another desk: kept alive (a game keeps running, the Terminal keeps its lines) but hidden
   children: React.ReactNode;
 }) {
   const el = useRef<HTMLElement>(null);
@@ -97,8 +99,10 @@ export function Win({
     sy: number;
     o: Pick<WinT, 'x' | 'y' | 'w' | 'h'>;
     mode: 'move' | Edge;
+    freed?: boolean;
   } | null>(null);
-  const prev = useRef<Pick<WinT, 'x' | 'y' | 'w' | 'h'> | null>(null);
+  const [grow, setGrow] = useState<'size' | 'all' | null>(null); // animate the size while a filled window lets go
+  const prev = win.prev ?? null;
   const [snap, setSnap] = useState<Snap>(null);
   const [leaving, setLeaving] = useState<'close' | 'min' | null>(null);
   const [anim, setAnim] = useState<'open' | 'rise'>('open');
@@ -175,13 +179,18 @@ export function Win({
     const dx = e.clientX - d.sx,
       dy = e.clientY - d.sy;
     if (d.mode === 'move') {
-      // dragging a filled or snapped window pulls it back to its old size, under the pointer
-      if (prev.current && Math.hypot(dx, dy) > 6) {
-        const p = prev.current;
-        prev.current = null;
+      // a filled or snapped window stays put until it is really pulled, then goes back to its old size under
+      // the pointer (same spot of the title bar in the hand); dropping it on the menu bar fills it again
+      if (prev && !d.freed) {
+        if (Math.hypot(dx, dy) < 28) return;
+        d.freed = true;
         const fx = (d.sx - d.o.x) / d.o.w;
-        d.o = { ...p, x: d.sx - fx * p.w, y: d.o.y };
-        onChange({ w: p.w, h: p.h });
+        d.o = { ...prev, x: d.sx - fx * prev.w, y: d.o.y };
+        if (!reduced()) {
+          setGrow('size');
+          setTimeout(() => setGrow(null), 220);
+        }
+        onChange({ w: prev.w, h: prev.h, prev: null });
       }
       onChange({
         x: Math.max(-d.o.w + 120, Math.min(vw - 120, d.o.x + dx)),
@@ -212,30 +221,44 @@ export function Win({
       h = d.o.h + (d.o.y - ny);
       y = ny;
     }
-    prev.current = null;
-    onChange({ x, y, w, h });
+    onChange({ x, y, w, h, prev: null });
   };
-  const end = () => {
+  const end = (e?: React.PointerEvent) => {
+    // let go over one of the desk buttons in the menu bar: the window moves to that desk
+    if (drag.current?.mode === 'move' && e && e.clientY <= MENU_H) {
+      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((n) => (n as HTMLElement).dataset?.desk);
+      if (hit) {
+        const p = drag.current.o;
+        onChange({ x: p.x, y: Math.max(MENU_H + 8, p.y) });
+        window.dispatchEvent(new CustomEvent('vos:todesk', { detail: { id, desk: Number((hit as HTMLElement).dataset.desk) } }));
+        drag.current = null;
+        setSnap(null);
+        setBusy(false);
+        return;
+      }
+    }
     if (drag.current?.mode === 'move' && snap) {
-      prev.current = { ...drag.current.o, x: win.x, y: win.y };
-      onChange(snapRect(snap));
+      const keep = prev ?? { x: win.x, y: win.y, w: win.w, h: win.h };
+      animate();
+      onChange({ ...snapRect(snap), prev: keep });
     }
     drag.current = null;
     setSnap(null);
     setBusy(false);
   };
+  const animate = () => {
+    if (reduced()) return;
+    setGrow('all');
+    setTimeout(() => setGrow(null), 260);
+  };
   const fill = (only = false) => {
-    if (prev.current && only) return;
-    if (prev.current) {
-      onChange(prev.current);
-      prev.current = null;
-    } else {
-      prev.current = { x: win.x, y: win.y, w: win.w, h: win.h };
-      onChange(snapRect('fill'));
-    }
+    if (prev && only) return;
+    animate();
+    if (prev) onChange({ ...prev, prev: null });
+    else onChange({ ...snapRect('fill'), prev: { x: win.x, y: win.y, w: win.w, h: win.h } });
   };
   fillRef.current = fill;
-  const filled = Boolean(prev.current);
+  const filled = Boolean(prev);
 
   const cls =
     leaving === 'close'
@@ -270,7 +293,8 @@ export function Win({
         onAnimationEnd={(e) =>
           e.target === e.currentTarget && anim === 'rise' && setAnim('open')
         }
-        className={`vos-win pointer-events-auto ${cls} ${mobile ? 'fixed inset-0 z-[60] rounded-none' : 'absolute'} ${busy ? 'select-none' : ''}`}
+        aria-hidden={away || undefined}
+        className={`vos-win ${away ? 'vos-away' : 'pointer-events-auto'} ${cls} ${mobile ? 'fixed inset-0 z-[60] rounded-none' : 'absolute'} ${busy ? 'select-none' : ''}`}
         data-chart={chart ? (chartSel ? 'on' : 'off') : undefined}
         style={
           mobile
@@ -281,6 +305,13 @@ export function Win({
                 width: win.w,
                 height: win.h,
                 zIndex: win.z,
+                ...(grow
+                  ? {
+                      transition: (grow === 'all' ? ['left', 'top', 'width', 'height'] : ['width', 'height'])
+                        .map((p) => `${p} 220ms cubic-bezier(0.2, 0.85, 0.25, 1)`)
+                        .join(', '),
+                    }
+                  : null),
                 ...(chart || chartGlide
                   ? {
                       transformOrigin: '0 0',
@@ -339,7 +370,7 @@ export function Win({
                     }
                     title={filled ? 'Restore' : 'Fill the screen'}
                   >
-                    <Icon name="max" size={14} />
+                    <Icon name={filled ? 'restore' : 'max'} size={14} />
                   </button>
                   <button
                     type="button"

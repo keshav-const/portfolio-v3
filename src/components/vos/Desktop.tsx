@@ -10,13 +10,17 @@ import { ChartBackdrop, type Slot, chartLayout } from './Chart';
 import { Toasts } from './Toasts';
 import { Win, launchFrom } from './Win';
 import { Files, type NotePreview } from './apps/Files';
+import { Calculator, Clock as ClockApp, Mines, Noughts, Notepad, Snake } from './apps';
 import { About, Mail, Resume, Settings, Viyat } from './apps/Small';
+import { ControlCentre, Launcher } from './Panels';
 import { Terminal } from './apps/Terminal';
 import { Icon, type IconName } from './icons';
-import { setSkyMode } from './sky';
+import { preloadDay, setSkyMode, turnSky } from './sky';
+import { useGo } from './useGo';
+import { Wind } from './Wind';
 import { onSound, play, setSound, soundState } from './sound';
 import { toast } from './toast';
-import { APPS, type AppId, useWindows } from './wm';
+import { APPS, type AppId, DESKS, useWindows } from './wm';
 
 /*
  * Viyat OS: the home page. The wallpaper is a photo taken in Viyat (the astronaut in the field below the fort
@@ -33,6 +37,17 @@ const DOCK: (AppId | '|')[] = [
   'viyat',
   'settings',
 ];
+
+// the smallest each window can be pulled to, where it is not the usual 320 x 220
+const MIN: Partial<Record<AppId, [number, number]>> = {
+  resume: [380, 220],
+  calculator: [300, 420],
+  clock: [340, 420],
+  snake: [340, 420],
+  mines: [340, 400],
+  noughts: [300, 380],
+  notepad: [320, 260],
+};
 
 function useMobile() {
   const [m, setM] = useState(false);
@@ -76,14 +91,45 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [ctx, setCtx] = useState<{ x: number; y: number } | null>(null);
+  const [cc, setCc] = useState(false); // the control centre, from the clock
+  const [launch, setLaunch] = useState(false); // every app, from the dock
+  const go = useGo();
+  // moving between desks: the windows slide in from the side you are going towards, and a strip names the desk
+  const [slide, setSlide] = useState<{ dir: 'l' | 'r'; key: number } | null>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!slide || !layer.current || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    layer.current.animate(
+      [
+        { transform: `translateX(${slide.dir === 'r' ? 7 : -7}vw)`, opacity: 0.2 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 300, easing: 'cubic-bezier(0.2, 0.85, 0.25, 1)' },
+    );
+  }, [slide]);
+  const [hud, setHud] = useState<number | null>(null);
+  const hudT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [dayIn, setDayIn] = useState(false); // the day photo has loaded and can fade in
   // the theme is only known in the browser: until then render as dusk, which the server also rendered
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const day = mounted && resolvedTheme === 'light';
-  const turn = () => {
+  // once the day photo has been shown it stays in the page, so turning back to dusk fades it out instead of cutting
+  const [dayKept, setDayKept] = useState(false);
+  useEffect(() => {
+    if (day) setDayKept(true);
+  }, [day]);
+  // fetch the day photo when the desk is idle, so the first turn to day is ready
+  useEffect(() => {
+    const ric = (window as Window & { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback;
+    const t = ric ? ric(() => preloadDay()) : window.setTimeout(() => preloadDay(), 4000);
+    return () => {
+      if (!ric) clearTimeout(t);
+    };
+  }, []);
+  const turn = (from?: Element | { x: number; y: number } | null) => {
     setSkyMode('manual');
-    setTheme(day ? 'dark' : 'light');
+    turnSky(setTheme, day ? 'dark' : 'light', { from });
     toast({
       title: day ? 'Dusk on Ekatva' : 'Midday on Ekatva',
       body: `${day ? 'The sun is going down behind the fort.' : 'The sun is up over the fort field.'} Set by hand now; Settings can hand it back to your clock.`,
@@ -164,7 +210,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
     if (!wm.wins || mobile) return;
     const ws = wm.wins;
     const ids = (Object.keys(APPS) as AppId[])
-      .filter((id) => ws[id].open && !ws[id].min)
+      .filter((id) => ws[id].open && !ws[id].min && (ws[id].desk ?? 0) === wm.desk)
       .sort((a, b) => ws[b].z - ws[a].z);
     play('open');
     setCtx(null);
@@ -225,9 +271,30 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         e.preventDefault();
         wm.open('terminal');
       }
+      // desks: ⌥/Alt + 1, 2, 3, or Ctrl + ⌥/Alt + ← →
+      if (e.altKey && !e.metaKey && /^Digit[1-9]$/.test(e.code)) {
+        const n = Number(e.code.slice(5)) - 1;
+        if (n < DESKS) {
+          e.preventDefault();
+          toDesk(n);
+        }
+        return;
+      }
+      if (e.altKey && e.ctrlKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        toDesk(wm.desk + (e.key === 'ArrowRight' ? 1 : -1));
+        return;
+      }
+      // "/" on the desk (not while typing) opens Apps
+      const typing = (e.target as HTMLElement).closest?.('input, textarea, [contenteditable=true], .vos-win');
+      if (e.key === '/' && !typing && !mobile) {
+        e.preventDefault();
+        setLaunch(true);
+      }
       if (e.key === 'Escape') {
         setMenu(false);
         setCtx(null);
+        setCc(false);
       }
     };
     // letting go of the held key picks the window that is lit
@@ -245,6 +312,31 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
   });
 
   const { wins, focus } = wm;
+  const toDesk = (n: number) => {
+    const d = ((n % DESKS) + DESKS) % DESKS;
+    if (d === wm.desk) return;
+    wm.setDesk(d);
+    setHud(d);
+    if (hudT.current) clearTimeout(hudT.current);
+    hudT.current = setTimeout(() => setHud(null), 900);
+  };
+  // the window manager switches desk itself when a window on another desk is opened: slide for that too
+  const lastDesk = useRef(wm.desk);
+  useEffect(() => {
+    if (lastDesk.current !== wm.desk) setSlide({ dir: wm.desk > lastDesk.current ? 'r' : 'l', key: Date.now() });
+    lastDesk.current = wm.desk;
+  }, [wm.desk]);
+  useEffect(() => {
+    const f = (e: Event) => {
+      const { id, desk } = (e as CustomEvent<{ id: AppId; desk: number }>).detail;
+      if (desk === wm.desk) return;
+      wm.moveToDesk(id, desk);
+      toast({ title: `${APPS[id].title} moved to Desk ${desk + 1}`, body: 'Press the desk in the menu bar, or ⌥ and its number, to go there.', icon: 'desks' });
+    };
+    window.addEventListener('vos:todesk', f);
+    return () => window.removeEventListener('vos:todesk', f);
+  });
+  const onDesk = (id: AppId) => (wins?.[id].desk ?? 0) === wm.desk;
   const body = (id: AppId) => {
     switch (id) {
       case 'files':
@@ -263,6 +355,18 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         return <Viyat />;
       case 'settings':
         return <Settings onReset={wm.reset} />;
+      case 'calculator':
+        return <Calculator />;
+      case 'clock':
+        return <ClockApp />;
+      case 'notepad':
+        return <Notepad />;
+      case 'snake':
+        return <Snake />;
+      case 'mines':
+        return <Mines />;
+      case 'noughts':
+        return <Noughts />;
     }
   };
 
@@ -275,7 +379,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
   }[] = [
     {
       key: 'resume',
-      label: 'Résumé.pdf',
+      label: 'Resume.pdf',
       icon: 'resume',
       open: () => wm.open('resume'),
       file: true,
@@ -341,7 +445,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         />
       </picture>
       {/* day: the same field and fort under a midday sky, loaded only once someone turns to day, then faded in */}
-      {day && (
+      {(day || dayKept) && (
         <picture>
           <source
             type="image/webp"
@@ -355,10 +459,11 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
             ref={(im) => {
               if (im?.complete && im.naturalWidth) setDayIn(true);
             }}
-            className={`vos-wall absolute inset-0 h-full w-full object-cover object-[50%_40%] md:object-[50%_45%] ${dayIn ? 'opacity-100' : 'opacity-0'}`}
+            className={`vos-wall absolute inset-0 h-full w-full object-cover object-[50%_40%] md:object-[50%_45%] ${day && dayIn ? 'opacity-100' : 'opacity-0'}`}
           />
         </picture>
       )}
+      <Wind day={day} />
 
       {/* menu bar */}
       <header className="vos-bar absolute inset-x-0 top-0 z-[50] flex h-[34px] items-center gap-1 px-2 text-[13px]">
@@ -417,6 +522,17 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                   ctrl `
                 </kbd>
               </button>
+              {focus && wins && (
+                <>
+                  {Array.from({ length: DESKS }, (_, d) => d)
+                    .filter((d) => d !== wm.desk)
+                    .map((d) => (
+                      <button key={d} role="menuitem" type="button" className="vos-mi" onClick={() => window.dispatchEvent(new CustomEvent('vos:todesk', { detail: { id: focus, desk: d } }))}>
+                        Move {APPS[focus].title} to Desk {d + 1}
+                      </button>
+                    ))}
+                </>
+              )}
               <button
                 role="menuitem"
                 type="button"
@@ -452,11 +568,33 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
               }}
               className="vos-mbtn text-[var(--vos-dim2)]"
             >
-              {id === 'resume' ? 'Résumé' : APPS[id].title}
+              {id === 'resume' ? 'Resume' : APPS[id].title}
             </button>
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-0.5 font-mono text-[12px] text-[var(--vos-dim2)]">
+          {!mobile && (
+            <div role="group" aria-label="Desks" className="vos-desks mr-1 flex items-center gap-1">
+              {Array.from({ length: DESKS }, (_, d) => {
+                const n = wins ? (Object.keys(APPS) as AppId[]).filter((id) => wins[id].open && !wins[id].min && (wins[id].desk ?? 0) === d).length : 0;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    data-desk={d}
+                    aria-pressed={wm.desk === d}
+                    aria-label={`Desk ${d + 1}${n ? `, ${n} window${n > 1 ? 's' : ''}` : ''}`}
+                    title={`Desk ${d + 1} · ⌥${d + 1} · drop a window here to move it`}
+                    onClick={() => toDesk(d)}
+                    className="vos-desk"
+                  >
+                    {d + 1}
+                    {n > 0 && <i aria-hidden />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setSound({ on: !snd })}
@@ -468,7 +606,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
           </button>
           <button
             type="button"
-            onClick={() => turn()}
+            onClick={(e) => turn(e.currentTarget)}
             className="vos-mbtn flex items-center gap-1.5"
             aria-label="Switch between dusk and day"
           >
@@ -477,9 +615,9 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
               {day ? 'Day' : 'Dusk'}
             </span>
           </button>
-          <span className="px-2">
+          <button type="button" data-cc-toggle onClick={() => setCc((v) => !v)} aria-expanded={cc} aria-label="Clock and calendar" className="vos-mbtn px-2">
             <Clock />
-          </span>
+          </button>
         </div>
       </header>
 
@@ -559,7 +697,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
               </button>
               {picked === ic.key && ic.file && (
                 <div className="vos-peek absolute top-1 right-[124px] w-48 p-3 text-[12.5px] leading-snug">
-                  <b className="font-semibold">Résumé.pdf</b> · 1 page
+                  <b className="font-semibold">Resume.pdf</b> · 1 page
                   <br />
                   Double-click to open
                   <br />
@@ -584,17 +722,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
           className="absolute inset-x-0 bottom-0 z-[3] px-4 pt-6 pb-[max(20px,env(safe-area-inset-bottom))]"
         >
           <ul className="vos-grid grid grid-cols-4 gap-x-2 gap-y-4 rounded-3xl p-4">
-            {(
-              [
-                'files',
-                'terminal',
-                'resume',
-                'mail',
-                'about',
-                'viyat',
-                'settings',
-              ] as AppId[]
-            ).map((id) => (
+            {(Object.keys(APPS) as AppId[]).map((id) => (
               <li key={id}>
                 <button
                   type="button"
@@ -605,7 +733,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                     <Icon name={APPS[id].icon} size={26} />
                   </span>
                   <span className="text-[11.5px] font-medium text-[var(--vos-ink)]">
-                    {id === 'resume' ? 'Résumé' : APPS[id].title.split(' ')[0]}
+                    {id === 'resume' ? 'Resume' : APPS[id].title.split(' ')[0]}
                   </span>
                 </button>
               </li>
@@ -616,6 +744,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
 
       {/* windows: their own layer, above the name and the desktop icons, under the dock, menus and notes */}
       <div
+        ref={layer}
         className={`pointer-events-none absolute inset-0 ${mobile ? 'z-[60]' : 'z-[10]'}`}
       >
         {chart && (
@@ -623,7 +752,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
             ids={chart.ids}
             slots={chart.slots}
             sel={chart.sel}
-            others={(Object.keys(APPS) as AppId[])
+            others={(['files', 'terminal', 'resume', 'mail', 'about', 'viyat', 'settings'] as AppId[])
               .filter((id) => !chart.ids.includes(id))
               .map((id) => ({
                 id,
@@ -649,11 +778,13 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                 onChange={(p) => wm.set(id, p)}
                 onClose={() => wm.close(id)}
                 onMin={() => wm.minimise(id)}
-                minW={id === 'resume' ? 380 : 320}
+                minW={MIN[id]?.[0] ?? 320}
+                minH={MIN[id]?.[1] ?? 220}
                 bodyClass={id === 'terminal' ? 'vos-term-bg' : ''}
                 chart={chart?.slots[id] ?? null}
                 chartGlide={glide}
                 chartSel={Boolean(chart && chart.ids[chart.sel] === id)}
+                away={!mobile && !onDesk(id)}
                 onChartPick={() => closeChart(id)}
                 onChartHover={() =>
                   setChart((c) =>
@@ -667,6 +798,17 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
       </div>
 
       <Toasts />
+      {cc && <ControlCentre onClose={() => setCc(false)} openApp={wm.open} onTurn={(el) => turn(el)} day={day} />}
+      {launch && <Launcher onClose={() => setLaunch(false)} openApp={wm.open} openPage={go} />}
+      {hud !== null && (
+        <div aria-live="polite" className="vos-hud pointer-events-none absolute top-[42%] left-1/2 z-[74] flex -translate-x-1/2 items-center gap-2 px-3 py-2.5">
+          {Array.from({ length: DESKS }, (_, d) => (
+            <span key={d} className="vos-hud-desk" data-on={d === hud}>
+              Desk {d + 1}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* right-click on the desk */}
       {ctx && (
@@ -703,12 +845,20 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
           >
             Play Viyat
           </button>
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => setLaunch(true)}>
+            All apps{' '}
+            <kbd className="float-right font-mono text-[11px] opacity-60">/</kbd>
+          </button>
+          <button role="menuitem" type="button" className="vos-mi" onClick={() => toDesk(wm.desk + 1)}>
+            Next desk{' '}
+            <kbd className="float-right font-mono text-[11px] opacity-60">⌥{((wm.desk + 1) % DESKS) + 1}</kbd>
+          </button>
           <hr className="my-1 border-[var(--vos-line)]" />
           <button
             role="menuitem"
             type="button"
             className="vos-mi"
-            onClick={() => turn()}
+            onClick={(e) => turn({ x: e.clientX, y: e.clientY })}
           >
             {day ? 'Turn to dusk' : 'Turn to day'}
           </button>
@@ -747,13 +897,13 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
             className="vos-mi"
             onClick={() =>
               toast({
-                title: 'Résumé.pdf',
-                body: 'Downloading the one-page résumé.',
+                title: 'Resume.pdf',
+                body: 'Downloading the one-page resume.',
                 icon: 'download',
               })
             }
           >
-            Download résumé
+            Download resume
           </a>
           <button
             role="menuitem"
@@ -807,6 +957,19 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
             ),
           )}
           <span aria-hidden className="mx-1 h-8 w-px bg-[var(--vos-line)]" />
+          <button
+            type="button"
+            onClick={() => setLaunch((v) => !v)}
+            aria-label="Apps: every app, and a search"
+            aria-pressed={launch}
+            className="vos-dockbtn group relative"
+            data-front={launch}
+          >
+            <Icon name="apps" size={22} />
+            <span className="vos-tip" aria-hidden>
+              Apps · /
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => (chart ? closeChart() : openChart())}

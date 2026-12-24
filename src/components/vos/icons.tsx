@@ -5,6 +5,42 @@
 import React from 'react';
 
 const P: Record<string, React.ReactNode> = {
+  calculator: (
+    <>
+      <path d="M6 3h12v18H6z" />
+      <path d="M9 6.5h6v3H9zM9 13h.01M12 13h.01M15 13h.01M9 16.5h.01M12 16.5h.01M15 16.5h.01" />
+    </>
+  ),
+  notepad: (
+    <>
+      <path d="M6 4h12v17H6z" />
+      <path d="M9 2.5v3M12 2.5v3M15 2.5v3M9 10h6M9 13.5h6M9 17h4" />
+    </>
+  ),
+  snake: <path d="M4 17h5V11h6v6h5M20 17v-4M4 17v-3" />,
+  mines: (
+    <>
+      <circle cx="12" cy="13" r="5.5" />
+      <path d="M12 4v3M12 19v2M4 13H2.5M21.5 13H20M6.4 7.4l1.3 1.3M16.3 8.7l1.3-1.3M10.3 11.3l.01.01" />
+    </>
+  ),
+  noughts: (
+    <>
+      <path d="M9 3v18M15 3v18M3 9h18M3 15h18" />
+    </>
+  ),
+  apps: (
+    <>
+      <path d="M5 5h3v3H5zM10.5 5h3v3h-3zM16 5h3v3h-3zM5 10.5h3v3H5zM10.5 10.5h3v3h-3zM16 10.5h3v3h-3zM5 16h3v3H5zM10.5 16h3v3h-3zM16 16h3v3h-3z" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6" />
+      <path d="M20 20l-4.5-4.5" />
+    </>
+  ),
+  desks: <path d="M3 6h7v5H3zM14 6h7v5h-7zM3 14h7v5H3zM14 14h7v5h-7z" />,
   logo: (
     <>
       <circle cx="12" cy="12" r="5" />
@@ -52,6 +88,7 @@ const P: Record<string, React.ReactNode> = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   min: <path d="M6 12h12" />,
   max: <path d="M6 6h12v12H6z" />,
+  restore: <path d="M8 8h10v10H8zM6 15V6h9" />,
   sound: (
     <>
       <path d="M4 9h3.5l4.5-4v14l-4.5-4H4z" />

@@ -9,13 +9,14 @@ import { useTheme } from 'next-themes';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../icons';
-import { nextTurn, onSky, setSkyMode, type SkyMode, skyMode } from '../sky';
+import { nextTurn, onSky, setSkyMode, type SkyMode, skyMode, turnSky } from '../sky';
 import { onSound, play, setSound, soundState } from '../sound';
 import { useGo } from '../useGo';
+import { onWind, setWind, windOn } from '../Wind';
 
 const plain = (s: string) => s.replace(/\*/g, '');
 
-/* Résumé.pdf: the PDF itself where the browser can show one, with Download and Open always at hand. */
+/* Resume.pdf: the PDF itself where the browser can show one, with Download and Open always at hand. */
 export function Resume({ mobile }: { mobile: boolean }) {
   const url = resumeConfig.url;
   return (
@@ -50,7 +51,7 @@ export function Resume({ mobile }: { mobile: boolean }) {
           <p className="text-[13px] text-[var(--vos-dim)]">The full one-page PDF opens with the buttons above.</p>
         </div>
       ) : (
-        <object data={`${url}#view=FitH&toolbar=0`} type="application/pdf" className="min-h-0 w-full flex-1 bg-[#525659]" aria-label="Résumé PDF">
+        <object data={`${url}#view=FitH&toolbar=0`} type="application/pdf" className="min-h-0 w-full flex-1 bg-[#525659]" aria-label="Resume PDF">
           <div className="p-6 text-[14px]">
             This browser can&apos;t show the PDF here.{' '}
             <a href={url} className="underline">
@@ -193,6 +194,11 @@ export function Settings({ onReset }: { onReset: () => void }) {
     setSky(skyMode());
     return onSky(() => setSky(skyMode()));
   }, []);
+  const [wind, setWindOn] = useState(true);
+  useEffect(() => {
+    setWindOn(windOn());
+    return onWind(() => setWindOn(windOn()));
+  }, []);
   const turn = nextTurn();
   const themes = [
     { id: 'clock', label: 'Follow the clock', icon: 'clock' as const },
@@ -200,10 +206,10 @@ export function Settings({ onReset }: { onReset: () => void }) {
     { id: 'light', label: 'Day', icon: 'sun' as const },
     { id: 'system', label: 'Match system', icon: 'settings' as const },
   ];
-  const pick = (id: string) => {
+  const pick = (id: string, from?: Element) => {
     if (id === 'clock') return setSkyMode('clock');
     setSkyMode('manual');
-    setTheme(id);
+    turnSky(setTheme, id, { from });
   };
   const on = (id: string) => (id === 'clock' ? sky === 'clock' : sky === 'manual' && theme === id);
   return (
@@ -212,7 +218,7 @@ export function Settings({ onReset }: { onReset: () => void }) {
         <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">APPEARANCE</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {themes.map((t) => (
-            <button key={t.id} type="button" aria-pressed={on(t.id)} onClick={() => pick(t.id)} className="vos-opt flex flex-col items-center gap-1.5 rounded-lg p-3 text-[13px]">
+            <button key={t.id} type="button" aria-pressed={on(t.id)} onClick={(e) => pick(t.id, e.currentTarget)} className="vos-opt flex flex-col items-center gap-1.5 rounded-lg p-3 text-[13px]">
               <Icon name={t.icon} size={20} />
               {t.label}
             </button>
@@ -223,6 +229,10 @@ export function Settings({ onReset }: { onReset: () => void }) {
             ? `Midday from 06:30, dusk from 17:00 on your clock. It turns to ${turn.to} at ${turn.at}.`
             : 'Set by hand. Pick Follow the clock to let the sky change with the time of day.'}
         </p>
+        <label className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-[var(--vos-line)] px-3 py-2.5">
+          <span>Wind in the grass</span>
+          <input type="checkbox" role="switch" checked={wind} onChange={(e) => setWind(e.target.checked)} className="vos-switch" />
+        </label>
       </fieldset>
       <fieldset>
         <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">SOUND</legend>

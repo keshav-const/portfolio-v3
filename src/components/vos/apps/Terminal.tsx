@@ -6,7 +6,7 @@ import { useTheme } from 'next-themes';
 import React, { useEffect, useRef, useState } from 'react';
 
 import { kindOf, quip } from '../quips';
-import { setSkyMode } from '../sky';
+import { setSkyMode, turnSky } from '../sky';
 import { play, setSound, soundState } from '../sound';
 import { useGo } from '../useGo';
 import type { AppId } from '../wm';
@@ -23,14 +23,17 @@ const slug = (href: string) => href.split('/').pop() as string;
 const PAGES: Record<string, string> = { experience: '/work-experience', work: '/work-experience', notes: '/blog', blog: '/blog', projects: '/projects', contact: '/contact' };
 for (const p of projects) PAGES[slug(p.projectDetailsPageSlug)] = p.projectDetailsPageSlug;
 const APP_WORDS: Record<string, AppId> = {
-  files: 'files', finder: 'files', resume: 'resume', 'résumé': 'resume', cv: 'resume', mail: 'mail', email: 'mail',
+  files: 'files', finder: 'files', resume: 'resume', cv: 'resume', mail: 'mail', email: 'mail',
   about: 'about', settings: 'settings', prefs: 'settings', viyat: 'viyat', game: 'viyat', terminal: 'terminal',
+  calculator: 'calculator', calc: 'calculator', clock: 'clock', timer: 'clock', stopwatch: 'clock', notepad: 'notepad',
+  snake: 'snake', mines: 'mines', minesweeper: 'mines', noughts: 'noughts', tictactoe: 'noughts',
 };
 
 const HELP = `Commands
   ls                  what's on this ship
   open <name>         open an app or a project: open files, open rasta
-  cat resume          read the résumé
+                      apps: calculator, clock, notepad, snake, mines, noughts
+  cat resume          read the resume
   whoami · stack      who I am, what I use
   neofetch            the system card
   theme day|dusk|clock  switch the look, or follow your clock
@@ -158,7 +161,7 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
         return say(past.length ? past.slice().reverse().map((p, i) => `${String(i + 1).padStart(3)}  ${p}`).join('\n') : 'Nothing yet.');
       case 'ls':
         return say(
-          `apps/      files  terminal  resume  mail  about  viyat  settings\nprojects/  ${projects.map((p) => slug(p.projectDetailsPageSlug)).join('  ')}\npages/     experience  notes  contact`,
+          `apps/      files  terminal  resume  mail  about  viyat  settings\n           calculator  clock  notepad  snake  mines  noughts\nprojects/  ${projects.map((p) => slug(p.projectDetailsPageSlug)).join('  ')}\npages/     experience  notes  contact`,
         );
       case 'whoami':
         return say(`${heroConfig.name}\n${heroConfig.title}\n${heroConfig.status}`);
@@ -174,7 +177,7 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
       case 'sudo':
         return say('Nice try. This ship has exactly one captain, and he is busy shipping.', { tone: 'warn' });
       case 'rm':
-        return say("Nothing gets deleted on this ship. The résumé took too long to write.", { tone: 'warn' });
+        return say("Nothing gets deleted on this ship. The resume took too long to write.", { tone: 'warn' });
       case 'links':
       case 'contact':
         if (word === 'contact' && !arg) {
@@ -189,7 +192,7 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
         }
         const next = arg === 'day' || arg === 'light' ? 'light' : arg === 'dusk' || arg === 'dark' || arg === 'night' ? 'dark' : resolvedTheme === 'dark' ? 'light' : 'dark';
         setSkyMode('manual');
-        setTheme(next);
+        turnSky(setTheme, next, { from: { x: innerWidth / 2, y: innerHeight / 2 } });
         return say(next === 'dark' ? 'Dusk. The lamps come on.' : 'Day. Shades off.');
       }
       case 'chart':
