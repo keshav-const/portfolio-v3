@@ -1289,34 +1289,178 @@ select {
   }
 }
 
-/* ---------- Viyat OS boot: the lander comes down onto Ekatva (Boot.tsx) ---------- */
+/* ---------- Viyat OS boot: deorbit, entry, landing (Boot.tsx); act 2 at 2.3 s, act 3 at 3.6 s, touchdown 5.45 s ---------- */
 .vos-boot {
-  transition: opacity 420ms ease;
+  transition: opacity 480ms ease;
 }
-.vos-boot-lander {
-  animation: vos-descend 1650ms cubic-bezier(0.15, 0.55, 0.3, 1) both;
+.vb-act {
+  opacity: 0;
 }
-.vos-boot-lander > g {
-  animation: vos-settle 380ms 1650ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
-  transform-box: fill-box;
+.vb-space {
+  opacity: 1;
+  animation: vb-hide 380ms 2150ms ease-in forwards;
 }
-@keyframes vos-descend {
+.vb-entry {
+  animation:
+    vb-show 280ms 2150ms ease-out forwards,
+    vb-hide 380ms 3400ms ease-in forwards;
+}
+.vb-land {
+  animation: vb-show 420ms 3400ms ease-out forwards;
+}
+@keyframes vb-show {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes vb-hide {
   from {
-    transform: translate(-60px, -470px) rotate(-7deg);
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* act 1: streaks run outward fast, then slow as the lander drops; Ekatva grows from a point to the horizon */
+.vb-streak {
+  stroke-dasharray: 16 100;
+  stroke-dashoffset: 16;
+  animation: vb-streak 620ms cubic-bezier(0.5, 0, 0.9, 0.6) infinite;
+  opacity: 0.8;
+}
+@keyframes vb-streak {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+.vb-warp {
+  animation: vb-warp 2300ms ease-in forwards;
+}
+@keyframes vb-warp {
+  60% {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0.15;
+  }
+}
+.vb-planet {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vb-planet 2300ms cubic-bezier(0.55, 0, 0.75, 0.4) both;
+}
+@keyframes vb-planet {
+  from {
+    transform: translateY(-40px) scale(0.04);
+  }
+  to {
+    transform: translateY(210px) scale(2.6);
+  }
+}
+.vb-ship {
+  animation: vb-ship 2300ms ease-in both;
+}
+@keyframes vb-ship {
+  from {
+    transform: translate(0, 140px) scale(0.75) rotate(-8deg);
+  }
+  to {
+    transform: translate(0, 40px) scale(1.1) rotate(0deg);
+  }
+}
+.vb-burn {
+  animation: vos-flicker 90ms steps(2) infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+/* act 2: the shield glows, the lander shakes, plasma and cloud stream up past it */
+.vb-plasma {
+  animation: vb-rush 460ms linear infinite;
+}
+.vb-cloud {
+  animation: vb-rush-slow 1100ms ease-in infinite;
+}
+@keyframes vb-rush {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-900px);
+  }
+}
+@keyframes vb-rush-slow {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-1000px);
+  }
+}
+.vb-shake {
+  animation: vb-shake 70ms steps(2) infinite;
+}
+@keyframes vb-shake {
+  50% {
+    transform: translate(1.5px, -1px);
+  }
+}
+.vb-shield {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vb-shield 300ms ease-in-out infinite alternate;
+}
+@keyframes vb-shield {
+  to {
+    transform: scale(1.12, 1.06);
+    opacity: 0.8;
+  }
+}
+/* act 3: the camera sinks towards the field, the lander burns down, legs out, touchdown and settle */
+.vb-terrain {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: vb-sink 1850ms 3600ms cubic-bezier(0.2, 0.6, 0.3, 1) both;
+}
+@keyframes vb-sink {
+  from {
+    transform: translateY(70px) scale(1.08);
+  }
+  to {
+    transform: none;
+  }
+}
+.vb-lander {
+  animation: vb-descend 1850ms 3600ms cubic-bezier(0.15, 0.55, 0.3, 1) both;
+}
+@keyframes vb-descend {
+  from {
+    transform: translate(-80px, -560px) rotate(-9deg);
   }
   70% {
-    transform: translate(-6px, -40px) rotate(1.5deg);
+    transform: translate(-6px, -44px) rotate(1.5deg);
   }
   to {
-    transform: translate(0, 0) rotate(0);
+    transform: none;
   }
 }
-@keyframes vos-settle {
-  40% {
-    transform: translate(500px, 503px) scaleY(0.94);
+.vb-legs {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: vb-legs 380ms 4500ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes vb-legs {
+  from {
+    transform: scale(0.4, 0.15);
   }
-  to {
-    transform: translate(500px, 500px);
+}
+.vb-settle {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: vb-settle 420ms 5450ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes vb-settle {
+  40% {
+    transform: scaleY(0.93) translateY(2px);
   }
 }
 .vos-boot-flame {
@@ -1324,7 +1468,7 @@ select {
   transform-box: fill-box;
   animation:
     vos-flicker 90ms steps(2) infinite,
-    vos-cut 220ms 1600ms ease-in forwards;
+    vos-cut 220ms 5400ms ease-in forwards;
 }
 @keyframes vos-flicker {
   50% {
@@ -1336,11 +1480,12 @@ select {
     opacity: 0;
   }
 }
-.vos-boot-glow {
-  transform-origin: 500px 503px;
-  animation: vos-glow 1650ms ease-in both;
+.vb-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: vb-glow 1850ms 3600ms ease-in both;
 }
-@keyframes vos-glow {
+@keyframes vb-glow {
   from {
     opacity: 0;
     transform: scale(0.3);
@@ -1353,26 +1498,48 @@ select {
     transform: scale(1);
   }
 }
-.vos-boot-dust {
-  transform-origin: 500px 500px;
+.vb-dust {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
   opacity: 0;
-  animation: vos-dust 900ms 1600ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+  animation: vb-dust 1000ms 5400ms cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
 }
-@keyframes vos-dust {
+@keyframes vb-dust {
   0% {
-    opacity: 0.85;
+    opacity: 0.9;
     transform: scale(0.4, 0.5);
   }
   to {
     opacity: 0;
-    transform: scale(2.6, 1.6) translateY(-4px);
+    transform: scale(2.8, 1.7) translateY(-4px);
+  }
+}
+.vb-cap {
+  position: absolute;
+  inset-inline: 0;
+  opacity: 0;
+}
+.vb-cap-1 {
+  animation: vb-cap 1700ms 200ms ease both;
+}
+.vb-cap-2 {
+  animation: vb-cap 1100ms 2350ms ease both;
+}
+@keyframes vb-cap {
+  15%,
+  80% {
+    opacity: 1;
+    letter-spacing: 0.34em;
+  }
+  to {
+    opacity: 0;
   }
 }
 .vos-boot-title {
-  animation: vos-card-in 500ms 1750ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: vos-card-in 520ms 5600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .vos-boot-title .vos-boot-bar {
-  animation: vos-load 800ms 1800ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: vos-load 900ms 5700ms cubic-bezier(0.4, 0, 0.2, 1) both;
 }
 .vos-twinkle {
   animation: vos-twinkle 1.8s ease-in-out infinite alternate;
@@ -1657,6 +1824,56 @@ html.vos-turn-slow::view-transition-old(root) {
   .vos-launch,
   .vos-launch-bg,
   .vos-hud {
+    animation: none;
+  }
+}
+
+/* ---------- split view: the layouts menu on the fill button, snap assist (Win.tsx, Desktop.tsx) ---------- */
+.vos-layouts {
+  animation: vos-cc-in 140ms cubic-bezier(0.2, 0.85, 0.25, 1);
+  transform-origin: top right;
+}
+.vos-layout {
+  position: relative;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid var(--vos-line);
+  background: var(--vos-panel-2);
+  overflow: hidden;
+}
+.vos-layout i {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 3px;
+  background: var(--vos-dim);
+  opacity: 0.45;
+  transition: background 120ms ease, opacity 120ms ease;
+}
+.vos-layout:hover i,
+.vos-layout:focus-visible i {
+  background: var(--vos-acc);
+  opacity: 1;
+}
+.vos-assist {
+  border-radius: 12px;
+  border: 1.5px dashed var(--vos-acc);
+  background: var(--vos-panel);
+  box-shadow: var(--vos-shadow);
+  animation: vos-fade 160ms ease-out;
+}
+.vos-assist-card {
+  border: 1px solid var(--vos-line);
+  background: var(--vos-panel-2);
+  transition: border-color 120ms ease, transform 120ms ease;
+}
+.vos-assist-card:hover {
+  border-color: var(--vos-acc);
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vos-layouts,
+  .vos-assist {
     animation: none;
   }
 }
