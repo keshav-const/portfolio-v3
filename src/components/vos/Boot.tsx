@@ -2,73 +2,96 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 
-import { Icon } from './icons';
 import { play } from './sound';
 
 /*
- * The boot is the trip down to Ekatva, in three acts and about seven seconds:
- *   1. Deorbit: the stars stream past as the lander drops out of orbit and Ekatva grows out of the dark.
- *   2. Entry: the air catches fire around the heat shield, streaks and cloud rush up past it.
- *   3. Landing: the field below the fort, the legs come down, the engine slows it, touchdown in a puff of dust.
- * A telemetry line counts the height and speed down the whole way. Once a session; any key or click skips it;
- * skipped entirely with reduced motion.
+ * The boot is one unbroken camera move down to Ekatva, seen from the window of the lander, about seven seconds:
+ *   orbit    a fine field of stars over the night side, the thin lit rim of the planet rising as we drop
+ *   entry    the rim fills the frame, the air warms and cloud rushes past
+ *   descent  out of the cloud deck above the fort field: the real wallpaper, pulling into focus until it is
+ *            exactly the desktop behind it, so the boot ends without a cut
+ * Everything is drawn on one canvas (stars, planet, cloud made from noise) plus the wallpaper picture. A quiet
+ * readout counts height and speed. Once a session; any key or click skips it; skipped with reduced motion.
  */
+const T_END = 7000;
+const T_TOUCH = 5600;
+
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+const span = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
+const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+
+// a fixed scatter, so every visit draws the same sky
 const rnd = (i: number, k: number) => {
-  // a fixed scatter, so the server and the browser draw the same sky
   const a = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
   return a - Math.floor(a);
 };
-const STARS = Array.from({ length: 70 }, (_, i) => ({ x: rnd(i, 1) * 1000, y: rnd(i, 2) * 330, r: i % 7 === 0 ? 1.6 : 0.9, o: 0.35 + rnd(i, 3) * 0.6 }));
-// streaks for the warp: each starts near the centre and runs outwards
-const STREAKS = Array.from({ length: 90 }, (_, i) => {
-  const a = rnd(i, 4) * Math.PI * 2;
-  const d = 0.25 + rnd(i, 5) * 0.75;
-  return { a, d, w: rnd(i, 6) > 0.85 ? 1.6 : 0.8, del: rnd(i, 7) * 0.6 };
-});
-const PLASMA = Array.from({ length: 26 }, (_, i) => ({ x: rnd(i, 8) * 1000, len: 60 + rnd(i, 9) * 160, del: rnd(i, 10) * 1.2, w: 1 + rnd(i, 11) * 2 }));
 
-const TOTAL = 7200;
-const ACT2 = 2300,
-  ACT3 = 3600,
-  TOUCH = 5450;
-
-// height and speed for the telemetry line, from the time since the boot began
-function telemetry(t: number) {
-  const k = (a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)));
-  const ease = (x: number) => 1 - Math.pow(1 - x, 2.2);
-  if (t < ACT2) return { phase: 'DEORBIT', alt: 412 - 290 * ease(k(0, ACT2)), unit: 'KM', vel: 7.8 - 0.6 * k(0, ACT2), vu: 'KM/S' };
-  if (t < ACT3) return { phase: 'ENTRY', alt: 122 - 114 * ease(k(ACT2, ACT3)), unit: 'KM', vel: 7.2 - 6.6 * ease(k(ACT2, ACT3)), vu: 'KM/S' };
-  if (t < TOUCH) {
-    const x = ease(k(ACT3, TOUCH));
-    return { phase: t > TOUCH - 900 ? 'LEGS DOWN' : 'POWERED DESCENT', alt: 8000 * (1 - x), unit: 'M', vel: 600 * (1 - x) + 2, vu: 'M/S' };
-  }
-  return { phase: 'TOUCHDOWN', alt: 0, unit: 'M', vel: 0, vu: 'M/S' };
+// soft cloud puffs from layered value noise, made once into small canvases and then drawn scaled
+function makeCloud(seed: number, size = 192) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(size, size);
+  const grid = (n: number) => Array.from({ length: (n + 1) * (n + 1) }, (_, i) => rnd(i + seed * 997, n));
+  const layers = [4, 8, 16, 32].map((n) => ({ n, v: grid(n) }));
+  const sample = (L: { n: number; v: number[] }, x: number, y: number) => {
+    const fx = x * L.n;
+    const fy = y * L.n;
+    const ix = Math.floor(fx);
+    const iy = Math.floor(fy);
+    const tx = fx - ix;
+    const ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const at = (a: number, b: number) => L.v[Math.min(L.n, b) * (L.n + 1) + Math.min(L.n, a)];
+    const top = at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx;
+    const bot = at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx;
+    return top * (1 - sy) + bot * sy;
+  };
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const v = y / size;
+      let n = 0;
+      let amp = 0.5;
+      for (const L of layers) {
+        n += sample(L, u, v) * amp;
+        amp *= 0.5;
+      }
+      const d = Math.hypot(u - 0.5, (v - 0.5) * 1.6) * 2;
+      const a = clamp((n - 0.32) * 2.2) * clamp(1 - d) ** 1.4;
+      const i = (y * size + x) * 4;
+      img.data[i] = 255;
+      img.data[i + 1] = 236;
+      img.data[i + 2] = 214;
+      img.data[i + 3] = a * 255;
+    }
+  g.putImageData(img, 0, 0);
+  return c;
 }
 
-function Lander({ legs = true, flame = true }: { legs?: boolean; flame?: boolean }) {
-  return (
-    <>
-      {flame && <path d="M-6 -30 L0 6 L6 -30Z" fill="url(#bflame)" className="vos-boot-flame" />}
-      {legs && (
-        <g className="vb-legs" stroke="#d9c4ad" strokeWidth="2.4" strokeLinecap="round" fill="none">
-          <path d="M-14 -40 L-27 -4 M-31 -3 H-22" />
-          <path d="M14 -40 L27 -4 M22 -3 H31" />
-        </g>
-      )}
-      <path d="M-9 -34 H9 L6 -28 H-6Z" fill="#7d6a58" />
-      <path d="M-20 -58 H20 L16 -36 H-16Z" fill="#e9dccb" />
-      <path d="M-20 -58 H20 L16 -36 H-16Z" fill="none" stroke="#1b0f08" strokeOpacity="0.35" />
-      <path d="M-13 -58 C -13 -76 13 -76 13 -58Z" fill="#cdb79f" />
-      <rect x="-6" y="-70" width="12" height="6" rx="2" fill="#2b1a10" />
-      <rect x="-4.5" y="-68.8" width="5" height="3.2" rx="1" fill="#f0a43a" opacity="0.9" />
-      <path d="M-20 -50 H20" stroke="#c2551f" strokeWidth="2" />
-    </>
-  );
+function readout(t: number) {
+  // height falls fast at first and gently at the end, the way a real descent reads
+  const k = span(t, 0, T_TOUCH);
+  const altKm = 412 * Math.pow(1 - k, 3.2);
+  const velMs = t < T_TOUCH ? 7800 * Math.pow(1 - k, 2.2) : 0;
+  const phase = t < 2300 ? 'Deorbit' : t < 4000 ? 'Entry interface' : t < T_TOUCH - 400 ? 'Powered descent' : 'Touchdown';
+  const alt = altKm >= 10 ? `${altKm.toFixed(1)} km` : `${Math.round(altKm * 1000).toLocaleString('en-GB')} m`;
+  const vel = velMs >= 1000 ? `${(velMs / 1000).toFixed(2)} km/s` : `${Math.round(velMs)} m/s`;
+  return { phase, alt, vel };
 }
 
 export function Boot() {
   const [s, setS] = useState<'off' | 'on' | 'out'>('off');
-  const tele = useRef<HTMLParagraphElement>(null);
+  const [day, setDay] = useState(false);
+  const cv = useRef<HTMLCanvasElement>(null);
+  const wall = useRef<HTMLImageElement>(null);
+  const hud = useRef<HTMLDivElement>(null);
+  const bar = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const live = s !== 'off';
+
   useEffect(() => {
     let seen = false;
     try {
@@ -76,191 +99,280 @@ export function Boot() {
       sessionStorage.setItem('vos-booted', '1');
     } catch {}
     if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    setDay(document.documentElement.classList.contains('light'));
     setS('on');
+  }, []);
+
+  useEffect(() => {
+    if (!live) return;
+    const c = cv.current!;
+    const g = c.getContext('2d')!;
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    let W = 0;
+    let H = 0;
+    const size = () => {
+      W = c.width = Math.round(innerWidth * dpr);
+      H = c.height = Math.round(innerHeight * dpr);
+    };
+    size();
+    addEventListener('resize', size);
+
+    // about 1,600 stars, most faint, a few bright with a warm or cool cast
+    const stars = Array.from({ length: 1600 }, (_, i) => {
+      const m = Math.pow(rnd(i, 3), 6);
+      const tint = rnd(i, 4);
+      return {
+        x: rnd(i, 1) * 2 - 1,
+        y: rnd(i, 2) * 2 - 1,
+        m,
+        r: 0.35 + m * 1.6,
+        col: tint < 0.2 ? '255,214,180' : tint > 0.85 ? '220,228,250' : '255,246,236',
+        tw: rnd(i, 5) * 6.28,
+      };
+    });
+    const puffs = [0, 1, 2, 3].map((k) => makeCloud(k + 1));
+    // cloud sprites in front of the camera; each comes towards it and is replaced further back
+    const clouds = Array.from({ length: 26 }, (_, i) => ({
+      x: (rnd(i, 7) * 2 - 1) * 1.4,
+      y: (rnd(i, 8) * 2 - 1) * 0.9,
+      z: 0.3 + rnd(i, 9) * 2.7,
+      p: i % puffs.length,
+      rot: rnd(i, 10) * 6.28,
+      s: 0.7 + rnd(i, 11) * 0.9,
+    }));
+
     const t0 = performance.now();
+    let last = t0;
     let raf = 0;
-    const tick = () => {
-      const tm = telemetry(performance.now() - t0);
-      if (tele.current)
-        tele.current.textContent = `${tm.phase.padEnd(15, ' ')}  ALT ${tm.alt.toFixed(tm.unit === 'KM' ? 1 : 0).padStart(6, ' ')} ${tm.unit.padEnd(2)}  ·  VEL ${tm.vel.toFixed(tm.vu === 'KM/S' ? 2 : 0).padStart(5, ' ')} ${tm.vu}`;
-      if (performance.now() - t0 < TOTAL) raf = requestAnimationFrame(tick);
+    let touched = false;
+    const frame = (now: number) => {
+      const t = now - t0;
+      const dt = Math.min(50, now - last) / 1000;
+      last = now;
+      const D = Math.max(W, H);
+
+      // ---- space, warming to the colour of air as we come down
+      const air = easeInOut(span(t, 2200, 4400));
+      g.fillStyle = '#030202';
+      g.fillRect(0, 0, W, H);
+
+      // ---- stars, drifting up as the camera tips down towards the planet
+      const starA = 1 - span(t, 1800, 3000);
+      if (starA > 0) {
+        const drift = easeInOut(span(t, 0, 3000)) * 0.35;
+        for (const st of stars) {
+          const y = ((st.y - drift + 3) % 2) - 1;
+          const px = W / 2 + st.x * D * 0.55;
+          const py = H / 2 + y * D * 0.55;
+          if (px < -4 || px > W + 4 || py < -4 || py > H + 4) continue;
+          const a = (0.25 + st.m * 0.75) * (0.85 + 0.15 * Math.sin(t / 380 + st.tw)) * starA;
+          g.fillStyle = `rgba(${st.col},${a.toFixed(3)})`;
+          g.beginPath();
+          g.arc(px, py, st.r * dpr, 0, 6.283);
+          g.fill();
+        }
+      }
+
+      // ---- the planet: a huge dark disc whose lit rim rises from the bottom of the frame and flattens out
+      const near = easeInOut(span(t, 0, 3400));
+      const R = D * (1.6 + near * 6);
+      const rimY = H * (1.02 - near * 0.95); // the top of the limb on screen
+      const cx = W * 0.5 - D * 0.08 * (1 - near);
+      const cy = rimY + R;
+      if (t < 4300) {
+        // atmosphere: a thin warm band just outside the limb
+        const band = R * (0.012 + near * 0.02);
+        const atm = g.createRadialGradient(cx, cy, R - band * 0.4, cx, cy, R + band);
+        atm.addColorStop(0, 'rgba(255,170,96,0.0)');
+        atm.addColorStop(0.28, 'rgba(255,186,120,0.85)');
+        atm.addColorStop(0.55, 'rgba(232,120,62,0.35)');
+        atm.addColorStop(1, 'rgba(120,52,24,0)');
+        g.fillStyle = atm;
+        g.beginPath();
+        g.arc(cx, cy, R + band, 0, 6.283);
+        g.fill();
+        // the night side
+        const body = g.createRadialGradient(cx - R * 0.2, cy - R * 0.98, R * 0.02, cx, cy, R);
+        body.addColorStop(0, '#3a2014');
+        body.addColorStop(0.08, '#160c07');
+        body.addColorStop(1, '#050302');
+        g.fillStyle = body;
+        g.beginPath();
+        g.arc(cx, cy, R - band * 0.15, 0, 6.283);
+        g.fill();
+        // a few warm settlement lights on the dark ground, sliding past
+        const lightsA = span(t, 900, 1800) * (1 - span(t, 3000, 3800));
+        if (lightsA > 0)
+          for (let i = 0; i < 90; i++) {
+            const lx = (rnd(i, 21) * 1.6 - 0.3) * W - near * W * 0.25;
+            const ly = rimY + (0.04 + Math.pow(rnd(i, 22), 1.6)) * (H - rimY + H * 0.2);
+            if (ly > H || ly < rimY + 6) continue;
+            g.fillStyle = `rgba(255,176,92,${(lightsA * (0.25 + rnd(i, 23) * 0.55)).toFixed(3)})`;
+            g.fillRect(lx, ly, dpr * (1 + rnd(i, 24)), dpr);
+          }
+        // the sun just over the rim, with a long horizontal glint
+        const sunA = span(t, 400, 1500) * (1 - span(t, 2600, 3600));
+        if (sunA > 0) {
+          const sx = W * 0.66;
+          const sy = rimY - H * 0.005;
+          const sun = g.createRadialGradient(sx, sy, 0, sx, sy, D * 0.22);
+          sun.addColorStop(0, `rgba(255,244,224,${0.95 * sunA})`);
+          sun.addColorStop(0.05, `rgba(255,214,160,${0.55 * sunA})`);
+          sun.addColorStop(0.3, `rgba(240,140,70,${0.12 * sunA})`);
+          sun.addColorStop(1, 'rgba(240,140,70,0)');
+          g.fillStyle = sun;
+          g.fillRect(0, 0, W, H);
+          g.save();
+          g.translate(sx, sy);
+          g.scale(1, 0.012);
+          const streak = g.createRadialGradient(0, 0, 0, 0, 0, W * 0.6);
+          streak.addColorStop(0, `rgba(255,232,200,${0.7 * sunA})`);
+          streak.addColorStop(1, 'rgba(255,232,200,0)');
+          g.fillStyle = streak;
+          g.beginPath();
+          g.arc(0, 0, W * 0.6, 0, 6.283);
+          g.fill();
+          g.restore();
+        }
+      }
+
+      // ---- air: entry heat at the edges first, then the warm haze of the lower sky
+      if (air > 0) {
+        const heat = span(t, 2300, 3000) * (1 - span(t, 3300, 4200));
+        if (heat > 0) {
+          const v = g.createRadialGradient(W / 2, H / 2, D * 0.25, W / 2, H / 2, D * 0.75);
+          v.addColorStop(0, 'rgba(255,120,40,0)');
+          v.addColorStop(1, `rgba(255,128,48,${0.55 * heat})`);
+          g.fillStyle = v;
+          g.fillRect(0, 0, W, H);
+        }
+        const sky = g.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, day ? `rgba(196,170,140,${air})` : `rgba(58,30,18,${air})`);
+        sky.addColorStop(1, day ? `rgba(236,214,186,${air})` : `rgba(176,96,52,${air})`);
+        g.fillStyle = sky;
+        g.fillRect(0, 0, W, H);
+      }
+
+      // ---- cloud, rushing towards the camera; thickest at the deck, thinning as we come out under it
+      const cloudA = span(t, 2500, 3300) * (1 - span(t, 4300, 5400));
+      if (cloudA > 0) {
+        const speed = 0.9 + 1.6 * (1 - span(t, 4200, 5600));
+        for (const cl of clouds) {
+          cl.z -= dt * speed;
+          if (cl.z < 0.12) {
+            cl.z += 2.9;
+            cl.x = (Math.random() * 2 - 1) * 1.4;
+            cl.y = (Math.random() * 2 - 1) * 0.9;
+          }
+        }
+        clouds.sort((a, b) => b.z - a.z);
+        for (const cl of clouds) {
+          const sc = 1 / cl.z;
+          const px = W / 2 + cl.x * sc * W * 0.35;
+          const py = H / 2 + cl.y * sc * H * 0.35;
+          const sz = D * 0.42 * cl.s * sc;
+          const a = cloudA * clamp((3 - cl.z) / 1.2) * clamp((cl.z - 0.12) / 0.35) * 0.62;
+          if (a < 0.01) continue;
+          g.globalAlpha = a;
+          g.save();
+          g.translate(px, py);
+          g.rotate(cl.rot);
+          g.drawImage(puffs[cl.p], -sz / 2, -sz / 2, sz, sz);
+          g.restore();
+        }
+        g.globalAlpha = 1;
+      }
+
+      // ---- the field below: the canvas gives way to the wallpaper as it pulls into focus
+      c.style.opacity = String(1 - easeOut(span(t, 4100, 5300)));
+      if (wall.current) {
+        const k = 1 - Math.pow(1 - span(t, 4000, 6500), 2.2);
+        wall.current.style.opacity = String(easeOut(span(t, 3900, 4900)));
+        wall.current.style.transform = `translate3d(0, ${(-4 * (1 - k)).toFixed(3)}%, 0) scale(${(1 + 0.42 * (1 - k)).toFixed(4)})`;
+        wall.current.style.filter = `blur(${(14 * (1 - k)).toFixed(2)}px) brightness(${(0.7 + 0.3 * k).toFixed(3)}) saturate(${(0.8 + 0.2 * k).toFixed(3)})`;
+      }
+
+      // ---- readout
+      const r = readout(t);
+      const cells = hud.current?.querySelectorAll<HTMLElement>('[data-v]');
+      if (cells?.length === 3) {
+        cells[0].textContent = r.phase;
+        cells[1].textContent = r.alt;
+        cells[2].textContent = r.vel;
+      }
+      if (bar.current) bar.current.style.transform = `scaleX(${span(t, 0, T_TOUCH).toFixed(4)})`;
+      if (!touched && t >= T_TOUCH) {
+        touched = true;
+        play('boot');
+        root.current?.classList.add('vb2-landed');
+      }
+
+      if (t < T_END) raf = requestAnimationFrame(frame);
     };
-    raf = requestAnimationFrame(tick);
-    const land = setTimeout(() => play('boot'), TOUCH);
-    const a = setTimeout(() => setS('out'), TOTAL - 500);
-    const b = setTimeout(() => setS('off'), TOTAL);
+    raf = requestAnimationFrame(frame);
+
+    const out = setTimeout(() => setS('out'), T_END - 550);
+    const off = setTimeout(() => setS('off'), T_END);
+    let skipping = false;
     const skip = () => {
+      if (skipping) return;
+      skipping = true;
       setS('out');
-      setTimeout(() => setS('off'), 450);
+      setTimeout(() => setS('off'), 500);
     };
-    window.addEventListener('pointerdown', skip, { once: true });
-    window.addEventListener('keydown', skip, { once: true });
+    addEventListener('pointerdown', skip);
+    addEventListener('keydown', skip);
     return () => {
       cancelAnimationFrame(raf);
-      [land, a, b].forEach(clearTimeout);
-      window.removeEventListener('pointerdown', skip);
-      window.removeEventListener('keydown', skip);
+      clearTimeout(out);
+      clearTimeout(off);
+      removeEventListener('resize', size);
+      removeEventListener('pointerdown', skip);
+      removeEventListener('keydown', skip);
     };
-  }, []);
-  if (s === 'off') return null;
+  }, [live, day]);
+
+  if (!live) return null;
   const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const src = day ? 'wall-day' : 'wall';
   return (
-    <div aria-hidden className={`vos-boot fixed inset-0 z-[90] overflow-hidden ${s === 'out' ? 'vos-boot-out' : ''}`}>
-      <svg width="0" height="0" className="absolute">
-        <defs>
-          <linearGradient id="bsky" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#0b0806" />
-            <stop offset="0.55" stopColor="#1f120b" />
-            <stop offset="0.82" stopColor="#5a2c15" />
-            <stop offset="1" stopColor="#b8612a" />
-          </linearGradient>
-          <linearGradient id="bground" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#3b2213" />
-            <stop offset="1" stopColor="#140b06" />
-          </linearGradient>
-          <radialGradient id="bflame" cx="0.5" cy="0" r="1">
-            <stop offset="0" stopColor="#fff3d6" />
-            <stop offset="0.35" stopColor="#ffc35a" />
-            <stop offset="1" stopColor="#f06a1f" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="bglow" cx="0.5" cy="0.5" r="0.5">
-            <stop offset="0" stopColor="#f0a43a" stopOpacity="0.55" />
-            <stop offset="1" stopColor="#f0a43a" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="bplanet" cx="0.38" cy="0.32" r="0.75">
-            <stop offset="0" stopColor="#e7a25e" />
-            <stop offset="0.45" stopColor="#b9652c" />
-            <stop offset="0.8" stopColor="#5a2810" />
-            <stop offset="1" stopColor="#1e0d05" />
-          </radialGradient>
-          <radialGradient id="bshield" cx="0.5" cy="0.15" r="0.6">
-            <stop offset="0" stopColor="#fff0c8" stopOpacity="0.95" />
-            <stop offset="0.3" stopColor="#ffb347" stopOpacity="0.7" />
-            <stop offset="1" stopColor="#f0581f" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="bentry" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#2a0f06" />
-            <stop offset="0.6" stopColor="#7a2e10" />
-            <stop offset="1" stopColor="#d4772f" />
-          </linearGradient>
-          <filter id="bsoft" x="-50%" y="-200%" width="200%" height="500%">
-            <feGaussianBlur stdDeviation="4" />
-          </filter>
-          <filter id="bcloud" x="-30%" y="-80%" width="160%" height="260%">
-            <feGaussianBlur stdDeviation="14" />
-          </filter>
-        </defs>
-      </svg>
+    <div ref={root} aria-hidden className={`vos-boot vb2 fixed inset-0 z-[90] overflow-hidden bg-[#030202] ${s === 'out' ? 'vos-boot-out' : ''}`}>
+      <picture>
+        <source type="image/webp" srcSet={`/os/${src}-1280.webp 1280w, /os/${src}-1920.webp 1920w, /os/${src}-2560.webp 2560w, /os/${src}-3840.webp 3840w`} sizes="100vw" />
+        <img
+          ref={wall}
+          src={`/os/${src}-1920.jpg`}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover object-[50%_40%] opacity-0 will-change-transform md:object-[50%_45%]"
+        />
+      </picture>
+      <canvas ref={cv} className="absolute inset-0 h-full w-full" />
+      <div className="vb2-shade pointer-events-none absolute inset-0" />
 
-      {/* act 1: deorbit */}
-      <svg viewBox="-500 -312 1000 625" preserveAspectRatio="xMidYMid slice" className="vb-act vb-space absolute inset-0 h-full w-full">
-        <rect x="-500" y="-312" width="1000" height="625" fill="#060403" />
-        <g className="vb-warp">
-          {STREAKS.map((st, i) => (
-            <line
-              key={i}
-              x1={Math.cos(st.a) * 40 * st.d}
-              y1={Math.sin(st.a) * 40 * st.d}
-              x2={Math.cos(st.a) * 620 * st.d}
-              y2={Math.sin(st.a) * 620 * st.d}
-              stroke="#f6e8d8"
-              strokeWidth={st.w}
-              strokeLinecap="round"
-              pathLength={100}
-              className="vb-streak"
-              style={{ animationDelay: `${st.del}s` }}
-            />
-          ))}
-        </g>
-        <g className="vb-planet">
-          {/* the ring: its far half behind the planet, its near half in front */}
-          <path d="M-190 0 A190 34 0 0 1 190 0" fill="none" stroke="#f0a43a" strokeOpacity="0.35" strokeWidth="3" transform="rotate(-16)" />
-          <circle r="126" fill="none" stroke="#f0a43a" strokeOpacity="0.22" strokeWidth="6" />
-          <circle r="120" fill="url(#bplanet)" />
-          <path d="M-190 0 A190 34 0 0 0 190 0" fill="none" stroke="#f0a43a" strokeOpacity="0.55" strokeWidth="3" transform="rotate(-16)" />
-        </g>
-        <g className="vb-ship" transform="translate(0 150) scale(0.7)">
-          <Lander legs={false} flame={false} />
-          <circle cx="0" cy="-24" r="5" fill="#ffc35a" className="vb-burn" />
-        </g>
-      </svg>
-
-      {/* act 2: entry */}
-      <svg viewBox="-500 -312 1000 625" preserveAspectRatio="xMidYMid slice" className="vb-act vb-entry absolute inset-0 h-full w-full">
-        <rect x="-500" y="-312" width="1000" height="625" fill="url(#bentry)" />
-        <g filter="url(#bcloud)" fill="#f3c89a" opacity="0.5">
-          <ellipse className="vb-cloud" cx="-260" cy="380" rx="200" ry="36" style={{ animationDelay: '0.15s' }} />
-          <ellipse className="vb-cloud" cx="240" cy="380" rx="240" ry="40" style={{ animationDelay: '0.55s' }} />
-          <ellipse className="vb-cloud" cx="-40" cy="380" rx="180" ry="30" style={{ animationDelay: '0.9s' }} />
-        </g>
-        {PLASMA.map((p, i) => (
-          <line key={i} x1={p.x - 500} y1={340} x2={p.x - 500} y2={340 + p.len} stroke="#ffd9a0" strokeOpacity="0.55" strokeWidth={p.w} strokeLinecap="round" className="vb-plasma" style={{ animationDelay: `${p.del}s` }} />
-        ))}
-        <g className="vb-shake">
-          {/* base first: the heat shield leads, and the air in front of it glows */}
-          <ellipse cx="0" cy="2" rx="96" ry="64" fill="url(#bshield)" className="vb-shield" />
-          <g transform="translate(0 -10) scale(1.25)">
-            <Lander legs={false} flame={false} />
-          </g>
-          <path d="M-36 -42 Q 0 -10 36 -42" fill="none" stroke="#fff4d8" strokeWidth="4" strokeLinecap="round" opacity="0.9" />
-          <path d="M-62 -60 Q -52 10 -8 44 M62 -60 Q 52 10 8 44" fill="none" stroke="#ffd9a0" strokeOpacity="0.4" strokeWidth="2" />
-        </g>
-      </svg>
-
-      {/* act 3: landing */}
-      <svg viewBox="0 0 1000 625" preserveAspectRatio="xMidYMax slice" className="vb-act vb-land absolute inset-0 h-full w-full">
-        <rect width="1000" height="625" fill="url(#bsky)" />
-        {STARS.map((st, i) => (
-          <circle key={i} cx={st.x} cy={st.y} r={st.r} fill="#f6e8d8" opacity={st.o} className={i % 5 === 0 ? 'vos-twinkle' : undefined} style={{ animationDelay: `${(i % 9) * 0.2}s` }} />
-        ))}
-        <g className="vb-terrain">
-          <path d="M0 470 C 140 440 260 455 380 442 S 620 430 720 446 S 900 452 1000 440 V 625 H0Z" fill="#2a170d" />
-          <path
-            d="M770 446 V 404 h8 v-7 h6 v7 h8 v-7 h6 v7 h8 v-14 h10 v-8 h6 v8 h8 v-8 h6 v8 h10 v22 h12 v-6 h6 v6 h8 v-6 h6 v6 h6 V 446Z"
-            fill="#1d0f08"
-          />
-          <rect x="806" y="396" width="3" height="4" fill="#f0a43a" opacity="0.8" className="vos-twinkle" />
-          <rect x="836" y="402" width="3" height="4" fill="#f0a43a" opacity="0.7" />
-          <path d="M0 520 C 200 496 420 506 560 500 S 860 492 1000 508 V 625 H0Z" fill="url(#bground)" />
-          <line x1="0" y1="520" x2="1000" y2="508" stroke="#f0a43a" strokeOpacity="0.18" />
-          <ellipse cx="500" cy="503" rx="130" ry="16" fill="url(#bglow)" className="vb-glow" />
-          <g className="vb-dust" fill="#c98a55" filter="url(#bsoft)">
-            <ellipse cx="470" cy="500" rx="26" ry="7" />
-            <ellipse cx="530" cy="500" rx="26" ry="7" />
-            <ellipse cx="500" cy="498" rx="34" ry="9" opacity="0.7" />
-          </g>
-        </g>
-        <g className="vb-lander">
-          <g transform="translate(500 500)">
-            <g className="vb-settle">
-              <g transform="scale(1.7)">
-                <Lander />
-              </g>
-            </g>
-          </g>
-        </g>
-      </svg>
-
-      <div className="vb-caption absolute inset-x-0 top-[16%] text-center font-mono text-[11.5px] tracking-[0.3em] text-[#e9c9a6]">
-        <span className="vb-cap vb-cap-1">LEAVING ORBIT · VIYAT-1</span>
-        <span className="vb-cap vb-cap-2">ENTRY INTERFACE · EKATVA</span>
+      <div className="vb2-top absolute top-6 left-7 flex items-baseline gap-3 font-mono text-[10.5px] tracking-[0.28em] text-[#e8d3bc]/80">
+        <span className="text-[#f0a43a]">VIYAT-1</span>
+        <span>DESCENT TO EKATVA</span>
       </div>
 
-      <div className="vos-boot-title absolute inset-x-0 top-[22%] flex flex-col items-center gap-3 text-center">
-        <span className="text-[#f0a43a]">
-          <Icon name="logo" size={44} strokeWidth={1.3} />
-        </span>
-        <p className="text-[15px] tracking-[0.34em] text-[#efe2d3]">VIYAT OS</p>
-        <p className="font-mono text-[11.5px] tracking-[0.14em] text-[#b9a18a]" suppressHydrationWarning>
-          TOUCHDOWN · EKATVA · THE FORT FIELD · {time}
+      <div className="vb2-title absolute inset-x-0 top-[8%] flex flex-col items-center text-center text-[#f6ece0]">
+        <p className="text-[34px] font-extralight tracking-[0.42em] [text-indent:0.42em]">VIYAT OS</p>
+        <p className="mt-3 font-mono text-[11px] tracking-[0.22em] text-[#f6ece0]/75" suppressHydrationWarning>
+          THE FORT FIELD · EKATVA · {time}
         </p>
-        <span className="mt-1 block h-[3px] w-44 overflow-hidden rounded-full bg-[#2a1d14]">
-          <span className="vos-boot-bar block h-full bg-[#f0a43a]" />
-        </span>
       </div>
 
-      <p ref={tele} className="absolute bottom-5 left-5 font-mono text-[11px] tracking-[0.08em] whitespace-pre text-[#d9b893]" />
-      <p className="absolute right-5 bottom-5 font-mono text-[11px] tracking-[0.12em] text-[#8a735f]">PRESS ANY KEY TO SKIP</p>
+      <div ref={hud} className="vb2-hud absolute bottom-7 left-7 grid grid-cols-[auto_auto_auto] gap-x-9 gap-y-1 font-mono text-[#f2e4d4]">
+        <span className="text-[9.5px] tracking-[0.24em] text-[#f2e4d4]/50">PHASE</span>
+        <span className="text-[9.5px] tracking-[0.24em] text-[#f2e4d4]/50">ALTITUDE</span>
+        <span className="text-[9.5px] tracking-[0.24em] text-[#f2e4d4]/50">VELOCITY</span>
+        <span data-v className="min-w-[16ch] text-[12px] tracking-[0.06em]" />
+        <span data-v className="min-w-[10ch] text-[12px] tracking-[0.06em] tabular-nums" />
+        <span data-v className="min-w-[10ch] text-[12px] tracking-[0.06em] tabular-nums" />
+      </div>
+      <p className="vb2-skip absolute right-7 bottom-7 font-mono text-[10px] tracking-[0.24em] text-[#f2e4d4]/45">ANY KEY TO SKIP</p>
+      <span className="absolute inset-x-0 bottom-0 h-px bg-[#f2e4d4]/10">
+        <span ref={bar} className="block h-full origin-left scale-x-0 bg-[#f0a43a]/80" />
+      </span>
     </div>
   );
 }
