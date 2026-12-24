@@ -60,6 +60,34 @@ function sanitizeInput(input: string): string {
   return sanitized;
 }
 
+// Current models first; the list is only a starting guess, Google's own list fills in the rest.
+const FALLBACK_MODELS = ['gemini-3.5-flash', 'gemini-3-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash-lite'];
+let workingModel: string | null = null;
+
+// Ask Google which models this key can call, newest Flash first (lite after full, previews last).
+async function listModels(apiKey: string): Promise<string[]> {
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return [];
+    const j = (await r.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
+    const ver = (n: string) => parseFloat(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] || '0');
+    return (j.models || [])
+      .filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+      .map((m) => m.name.replace(/^models\//, ''))
+      .filter((n) => /^gemini-[\d.]+-flash/.test(n) && !/image|tts|audio|live|thinking|embedding/.test(n))
+      .sort((a, b) => {
+        const score = (n: string) => ver(n) * 100 - (/lite/.test(n) ? 10 : 0) - (/preview|exp/.test(n) ? 30 : 0);
+        return score(b) - score(a);
+      })
+      .slice(0, 4);
+  } catch {
+    return [];
+  }
+}
+
 function getClientIP(request: NextRequest): string {
   const forwarded = request.headers.get('x-forwarded-for');
   const realIP = request.headers.get('x-real-ip');
@@ -176,49 +204,66 @@ export async function POST(request: NextRequest) {
       },
     };
 
-    // The model can be changed without a deploy of new code (GEMINI_MODEL); the key goes in a header, not the URL.
-    const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
+    // Models get retired (gemini-2.5-flash was shut down on 1 Dec 2026), so this tries GEMINI_MODEL if it is
+    // set, then a short list of current ones, and on a 404 asks Google which models this key can use and picks
+    // the newest Flash. The one that worked is remembered for this server instance. The key goes in a header.
+    const candidates = [...new Set([process.env.GEMINI_MODEL, workingModel, ...FALLBACK_MODELS].filter(Boolean) as string[])];
 
     // One retry for a busy or failing upstream (500/502/503/504) and for a timeout; a quota error (429) is
     // passed straight back, since retrying it only spends more of the quota.
     let response: Response | null = null;
     let kind: 'quota' | 'upstream' | 'timeout' | 'offline' | null = null;
     let reason = '';
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        response = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(20000),
-        });
-        if (response.ok) { kind = null; break; }
-        // 429: the quota is spent; 400/401/403/404: a bad key or a retired model, i.e. not set up; 5xx: the service
-        kind = response.status === 429 ? 'quota' : [400, 401, 403, 404].includes(response.status) ? 'offline' : 'upstream';
-        // what Google said, for the Vercel logs and a short non-secret note under the Terminal's reply
-        let detail = '';
+    let listed = false;
+    for (let mi = 0; mi < candidates.length && mi < 8; mi++) {
+      const model = candidates[mi];
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
+      for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          detail = ((await response.clone().json())?.error?.message as string) || '';
-        } catch {}
-        console.error('Gemini API error:', response.status, detail);
-        reason =
-          response.status === 404
-            ? `model ${model} not found`
-            : response.status === 429
-              ? 'Gemini quota'
-              : [400, 401, 403].includes(response.status)
-                ? /api key/i.test(detail)
-                  ? 'Gemini rejected the key'
-                  : `Gemini said ${response.status}`
-                : `Gemini ${response.status}`;
-        if (kind !== 'upstream') break;
-      } catch (e) {
-        kind = 'timeout';
-        reason = 'no answer in 20 s';
-        console.error('Gemini request failed:', e);
+          response = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+            body: JSON.stringify(requestBody),
+            signal: AbortSignal.timeout(20000),
+          });
+          if (response.ok) { kind = null; break; }
+          // 429: the quota is spent; 400/401/403/404: a bad key or a retired model, i.e. not set up; 5xx: the service
+          kind = response.status === 429 ? 'quota' : [400, 401, 403, 404].includes(response.status) ? 'offline' : 'upstream';
+          // what Google said, for the Vercel logs and a short non-secret note under the Terminal's reply
+          let detail = '';
+          try {
+            detail = ((await response.clone().json())?.error?.message as string) || '';
+          } catch {}
+          console.error('Gemini API error:', model, response.status, detail);
+          reason =
+            response.status === 404
+              ? `model ${model} not found`
+              : response.status === 429
+                ? 'Gemini quota'
+                : [400, 401, 403].includes(response.status)
+                  ? /api key/i.test(detail)
+                    ? 'Gemini rejected the key'
+                    : `Gemini said ${response.status}`
+                  : `Gemini ${response.status}`;
+          if (kind !== 'upstream') break;
+        } catch (e) {
+          kind = 'timeout';
+          reason = 'no answer in 20 s';
+          console.error('Gemini request failed:', e);
+        }
+        await new Promise((r) => setTimeout(r, 600));
       }
-      await new Promise((r) => setTimeout(r, 600));
+      if (!kind && response?.ok) {
+        workingModel = model;
+        break;
+      }
+      // only a missing or retired model is worth trying the next name for
+      const missing = response?.status === 404 || (response?.status === 400 && /model/i.test(reason + ''));
+      if (!missing) break;
+      if (!listed) {
+        listed = true;
+        for (const m of await listModels(apiKey)) if (!candidates.includes(m)) candidates.splice(mi + 1, 0, m);
+      }
     }
     if (kind || !response) {
       const k = kind || 'upstream';
