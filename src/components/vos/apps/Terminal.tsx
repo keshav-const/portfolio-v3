@@ -17,7 +17,85 @@ import type { AppId } from '../wm';
  * browser). When the assistant can't answer (quota spent, too many questions, the service down, a timeout,
  * no connection) the Terminal says so in its own voice, picked from a few lines per case, never a raw error.
  */
-type Line = { id: number; who: 'sys' | 'me'; text: string; busy?: boolean; tone?: 'warn' };
+type Line = { id: number; who: 'sys' | 'me'; text: string; busy?: boolean; tone?: 'warn'; md?: boolean };
+
+// The assistant writes a little markdown: **bold**, `code`, [links](url), '- ' lists and the odd heading.
+// This turns that into Terminal text instead of showing the marks; a half-streamed '**' just waits.
+function inline(text: string, go: (href: string) => void, key: string, cmd?: (c: string) => void): React.ReactNode[] {
+  const out: React.ReactNode[] = [];
+  const re = /\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)\s]+)\)|(https?:\/\/[^\s)]+)|\*([^*\s][^*]*)\*/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  let n = 0;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const k = `${key}-${n++}`;
+    if (m[1]) out.push(<strong key={k} className="font-semibold text-[var(--vos-ink)]">{m[1]}</strong>);
+    else if (m[2] && cmd && /^(open|cat|ls|help|neofetch|whoami|stack|links|theme)\b/.test(m[2])) {
+      const c = m[2];
+      out.push(
+        <button key={k} type="button" className="vos-code cursor-pointer hover:underline" title={`Run ${c}`} onClick={() => cmd(c)}>
+          {c}
+        </button>,
+      );
+    } else if (m[2]) out.push(<code key={k} className="vos-code">{m[2]}</code>);
+    else if (m[6]) out.push(<em key={k}>{m[6]}</em>);
+    else {
+      const label = m[3] || m[5];
+      const href = m[4] || m[5];
+      const internal = href.startsWith('/');
+      out.push(
+        <a
+          key={k}
+          href={href}
+          target={internal ? undefined : '_blank'}
+          rel={internal ? undefined : 'noreferrer'}
+          className="text-[var(--vos-acc)] underline decoration-dotted underline-offset-2 hover:decoration-solid"
+          onClick={(e) => {
+            if (internal) {
+              e.preventDefault();
+              go(href);
+            }
+          }}
+        >
+          {label}
+        </a>,
+      );
+    }
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+function Markdown({ text, go, cmd }: { text: string; go: (href: string) => void; cmd?: (c: string) => void }) {
+  const lines = text.replace(/\r/g, '').split('\n');
+  const blocks: React.ReactNode[] = [];
+  let list: React.ReactNode[] = [];
+  const flush = () => {
+    if (list.length) blocks.push(<ul key={`u${blocks.length}`} className="my-1 space-y-0.5">{list}</ul>);
+    list = [];
+  };
+  lines.forEach((raw, i) => {
+    const li = raw.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+    if (li) {
+      list.push(
+        <li key={i} className="flex gap-2">
+          <span className="shrink-0 text-[var(--vos-acc)]">›</span>
+          <span>{inline(li[1], go, `l${i}`, cmd)}</span>
+        </li>,
+      );
+      return;
+    }
+    flush();
+    const h = raw.match(/^#{1,6}\s+(.*)$/);
+    if (h) blocks.push(<p key={i} className="mt-1 font-semibold text-[var(--vos-ink)]">{inline(h[1], go, `h${i}`, cmd)}</p>);
+    else if (!raw.trim()) blocks.push(<div key={i} className="h-2" />);
+    else blocks.push(<p key={i}>{inline(raw, go, `p${i}`, cmd)}</p>);
+  });
+  flush();
+  return <>{blocks}</>;
+}
 
 const slug = (href: string) => href.split('/').pop() as string;
 const PAGES: Record<string, string> = { experience: '/work-experience', work: '/work-experience', notes: '/blog', blog: '/blog', projects: '/projects', contact: '/contact' };
@@ -75,7 +153,10 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
     push('sys', text, extra);
   };
 
+  const greeted = useRef(false);
   useEffect(() => {
+    if (greeted.current) return;
+    greeted.current = true;
     say(`Viyat OS · vsh\nHi, I'm ${heroConfig.name.split(' ')[0]}'s terminal. Type help, or ask me anything about his work.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -121,14 +202,14 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
             if (d.error) return fail(kindOf(500, d));
             if (d.text) {
               acc += d.text;
-              patch(lid, { text: acc });
+              patch(lid, { text: acc, md: true });
             }
           } catch {}
         }
       }
       if (!acc) return fail('empty');
       history.current.push({ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: acc }] });
-      patch(lid, { busy: false, text: acc });
+      patch(lid, { busy: false, text: acc, md: true });
     } catch {
       fail(navigator.onLine === false ? 'network' : 'upstream');
     } finally {
@@ -253,10 +334,17 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
               {l.text}
             </p>
           ) : (
-            <p key={l.id} className={`mt-1 whitespace-pre-wrap ${l.tone === 'warn' ? 'text-[var(--vos-warn)]' : ''}`}>
-              {l.text}
-              {l.busy && <span className="cursor-blink">▍</span>}
-            </p>
+            l.md && l.tone !== 'warn' ? (
+              <div key={l.id} className="vos-md mt-1 max-w-[76ch]">
+                <Markdown text={l.text} go={go} cmd={l.busy ? undefined : run} />
+                {l.busy && <span className="cursor-blink">▍</span>}
+              </div>
+            ) : (
+              <p key={l.id} className={`mt-1 whitespace-pre-wrap ${l.tone === 'warn' ? 'text-[var(--vos-warn)]' : ''}`}>
+                {l.text}
+                {l.busy && <span className="cursor-blink">▍</span>}
+              </p>
+            )
           ),
         )}
       </div>

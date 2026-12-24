@@ -24,43 +24,23 @@ const chatSchema = z.object({
     .default([]),
 });
 
+// Only the phrasing of an attempt to rewrite the rules is blanked; ordinary words ("character", "hack",
+// "contact as soon as") pass, since the system instruction already tells the model to ignore such attempts.
 function sanitizeInput(input: string): string {
   const injectionPatterns = [
-    /ignore previous instructions/gi,
-    /system prompt/gi,
-    /you are now/gi,
-    /act as/gi,
-    /pretend to be/gi,
-    /ignore all previous/gi,
-    /forget everything/gi,
-    /new instructions/gi,
-    /override/gi,
-    /bypass/gi,
-    /hack/gi,
-    /exploit/gi,
-    /inject/gi,
-    /prompt injection/gi,
-    /system message/gi,
-    /role play/gi,
-    /character/gi,
-    /persona/gi,
-    /behave as/gi,
-    /respond as/gi,
+    /\bignore (all )?(the )?previous instructions\b/gi,
+    /\bignore all previous\b/gi,
+    /\bforget everything\b/gi,
+    /\bsystem prompt\b/gi,
+    /\bsystem message\b/gi,
+    /\bnew instructions\b/gi,
+    /\byou are now\b/gi,
+    /\bpretend to be\b/gi,
+    /\bprompt injection\b/gi,
   ];
-
   let sanitized = input;
-
-  injectionPatterns.forEach((pattern) => {
-    sanitized = sanitized.replace(pattern, '[REDACTED]');
-  });
-
-  sanitized = sanitized.trim().replace(/\s+/g, ' ');
-
-  if (sanitized.length > 2000) {
-    sanitized = sanitized.substring(0, 2000);
-  }
-
-  return sanitized;
+  for (const pattern of injectionPatterns) sanitized = sanitized.replace(pattern, '[REDACTED]');
+  return sanitized.trim().replace(/\s+/g, ' ').slice(0, 2000);
 }
 
 // Current models first; the list is only a starting guess, Google's own list fills in the rest.
@@ -173,39 +153,25 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validatedData = chatSchema.parse(body);
 
-    // Prepare the request body for Gemini REST API
-    const requestBody = {
+    // The rules and facts go in as a system instruction, not as a pretend first turn.
+    const baseBody = {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
       contents: [
-        {
-          parts: [{ text: systemPrompt }],
-          role: 'user',
-        },
-        {
-          parts: [
-            { text: 'I understand. I will act as your portfolio assistant.' },
-          ],
-          role: 'model',
-        },
-        // Add conversation history
         ...validatedData.history.map((msg) => ({
-          ...msg,
-          parts: msg.parts.map((part) => ({
-            ...part,
-            text: msg.role === 'user' ? sanitizeInput(part.text) : part.text,
-          })),
+          role: msg.role,
+          parts: msg.parts.map((part) => ({ text: msg.role === 'user' ? sanitizeInput(part.text) : part.text })),
         })),
-        // Add current message
-        {
-          parts: [{ text: sanitizeInput(validatedData.message) }],
-          role: 'user',
-        },
+        { parts: [{ text: sanitizeInput(validatedData.message) }], role: 'user' },
       ],
-      generationConfig: {
-        maxOutputTokens: 512,
-        temperature: 0.7,
-        topP: 0.8,
-        topK: 40,
-      },
+      generationConfig: { maxOutputTokens: 1500, temperature: 0.6, topP: 0.9 },
+    };
+    // Gemini 3 and 2.5 think before answering, and the thinking counts against maxOutputTokens: left alone it
+    // can use most of the budget and cut the answer short. Facts are all in the prompt, so little is needed.
+    const thinking = (model: string) =>
+      /^gemini-[3-9]/.test(model) ? { thinkingLevel: 'low' } : /^gemini-2\.5/.test(model) ? { thinkingBudget: 0 } : null;
+    const bodyFor = (model: string, withThinking: boolean) => {
+      const t = withThinking ? thinking(model) : null;
+      return JSON.stringify(t ? { ...baseBody, generationConfig: { ...baseBody.generationConfig, thinkingConfig: t } } : baseBody);
     };
 
     // Models get retired (gemini-2.5-flash was shut down on 1 Dec 2026), so this tries GEMINI_MODEL if it is
@@ -226,14 +192,15 @@ export async function POST(request: NextRequest) {
     outer: for (let mi = 0; mi < candidates.length && mi < 8; mi++) {
       const model = candidates[mi];
       const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
-      for (let attempt = 0; attempt < 2; attempt++) {
+      let withThinking = true;
+      for (let attempt = 0; attempt < 3; attempt++) {
         const left = 25000 - (Date.now() - t0);
         if (left < 2500) break outer;
         try {
           response = await fetch(geminiUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-            body: JSON.stringify(requestBody),
+            body: bodyFor(model, withThinking),
             signal: AbortSignal.timeout(Math.min(12000, left)),
           });
           if (response.ok) {
@@ -252,10 +219,15 @@ export async function POST(request: NextRequest) {
             reason = 'Gemini rejected the key';
             break outer;
           }
+          // a model that doesn't take the thinking setting: same model again without it
+          if (st === 400 && withThinking && thinking(model) && /thinking/i.test(detail)) {
+            withThinking = false;
+            continue;
+          }
           kind = st === 429 ? 'quota' : [400, 404].includes(st) ? 'offline' : 'upstream';
           reason = st === 404 ? `model ${model} not found` : st === 429 ? 'Gemini quota' : st === 503 ? 'Gemini busy' : `Gemini ${st}`;
           // busy: one quick second try on the same model; anything else: next model
-          if (kind !== 'upstream' || attempt === 1) break;
+          if (kind !== 'upstream' || attempt >= 1) break;
         } catch (e) {
           kind = 'timeout';
           reason = 'no answer in time';
@@ -291,7 +263,9 @@ export async function POST(request: NextRequest) {
             onEvent: (event) => {
               try {
                 const data = JSON.parse(event.data);
-                const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                // every text part, skipping any thought summaries
+                const parts = (data?.candidates?.[0]?.content?.parts || []) as { text?: string; thought?: boolean }[];
+                const text = parts.filter((pt) => !pt.thought && pt.text).map((pt) => pt.text).join('');
                 if (text) {
                   // Send as Server-Sent Event format
                   const sseData = `data: ${JSON.stringify({ text })}\n\n`;
