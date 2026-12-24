@@ -21,7 +21,7 @@ const NAMES: Record<string, string> = {
   '/blog': 'Notes',
   '/viyat': 'Viyat',
   '/contact': 'Mail',
-  '/resume': 'Résumé',
+  '/resume': 'Resume',
 };
 const nameOf = (p: string) => {
   if (NAMES[p]) return NAMES[p];

@@ -18,7 +18,7 @@ const ROUTES: Record<string, { href: string; say: string }> = {
   projects: { href: '/projects', say: 'Opening the project list.' },
   about: { href: '/about', say: 'Opening About.' },
   experience: { href: '/work-experience', say: 'Opening Experience.' },
-  resume: { href: '/resume', say: 'Opening the résumé.' },
+  resume: { href: '/resume', say: 'Opening the resume.' },
   contact: { href: '/contact', say: 'Opening Contact.' },
   viyat: { href: '/viyat', say: 'Loading Viyat, the space game.' },
   notes: { href: '/blog', say: 'Opening Notes.' },

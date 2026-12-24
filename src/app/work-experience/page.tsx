@@ -11,7 +11,7 @@ export default function WorkExperiencePage() {
       <PageHead eyebrow="Experience" title="Experience" lede="Where I have worked, what I did there, and what it changed." />
       {experiences.length === 0 ? (
         <p className="border-border text-muted-foreground border-[1.5px] border-dashed p-6 font-mono text-[13px]">
-          [Placeholder] Roles go here once the résumé is in.
+          [Placeholder] Roles go here once the resume is in.
         </p>
       ) : (
         <ol className="border-border border-t-[1.5px]">

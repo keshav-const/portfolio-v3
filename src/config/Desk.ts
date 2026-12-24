@@ -18,7 +18,7 @@ export const deskItems: DeskItem[] = [
   { id: 'promptlens', label: 'PromptLens', href: '/projects/promptlens', icon: 'lens', note: 'Chrome extension with a metered API' },
   { id: 'about', label: 'About', href: '/about', icon: 'person', note: 'What I work on, and how' },
   { id: 'experience', label: 'Experience', href: '/work-experience', icon: 'case', note: 'Roles and teams' },
-  { id: 'resume', label: 'Résumé', href: '/resume', icon: 'doc', note: 'One page' },
+  { id: 'resume', label: 'Resume', href: '/resume', icon: 'doc', note: 'One page' },
   { id: 'viyat', label: 'Viyat', href: '/viyat', icon: 'planet', note: 'A space game in the browser' },
   { id: 'notes', label: 'Notes', href: '/blog', icon: 'notes', note: 'Working notes' },
   { id: 'contact', label: 'Contact', href: '/contact', icon: 'mail', note: 'Write to me' },

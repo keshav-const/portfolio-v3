@@ -11,7 +11,7 @@ const POOLS: Record<QuipKind, string[]> = {
     'The ship has spent its thinking budget for now. The commands still run on muscle memory: try help.',
     "Comms quota exhausted. Even Gemini needs a break. Meanwhile, ls and open work fine.",
     "I've used up today's words. Ask again later, or open Files and read the work yourself.",
-    'Out of fuel for small talk. The résumé is one command away: open resume.',
+    'Out of fuel for small talk. The resume is one command away: open resume.',
   ],
   // this site's own limit: too many questions in a minute
   rate: [

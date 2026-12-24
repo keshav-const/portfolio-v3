@@ -1,6 +1,6 @@
 /*
  * Hero: everything shown in the first screen of the home page.
- * Items marked PLACEHOLDER are waiting for the résumé and must be checked before launch.
+ * Items marked PLACEHOLDER are waiting for the resume and must be checked before launch.
  */
 import Code from '@/components/svgs/Code';
 import Github from '@/components/svgs/Github';

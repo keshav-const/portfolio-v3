@@ -1,4 +1,4 @@
-// Work experience, from the résumé (Dec 2026). Every point is backed by commits in the company repositories.
+// Work experience, from the resume (Dec 2026). Every point is backed by commits in the company repositories.
 // Example entry (image is optional, initials are shown without it):
 // {
 //   company: 'Company', position: 'Role', location: 'City (Remote)', startDate: 'Jan 2025', endDate: 'Present',

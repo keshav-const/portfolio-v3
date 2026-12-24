@@ -148,7 +148,7 @@ function Intro() {
       <p className="text-muted-foreground mt-7 font-mono text-[11px] tracking-[0.18em] uppercase">Hiring?</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3">
         <Link href="/resume" className="key bg-card hover:bg-accent inline-flex items-center gap-2 px-3.5 py-2 font-mono text-[13px] font-semibold">
-          <PixelIcon name="doc" size={18} /> Read the résumé →
+          <PixelIcon name="doc" size={18} /> Read the resume →
         </Link>
         <Link href="/projects" className="font-mono text-[13px] font-semibold underline underline-offset-4 hover:text-signal-ink">
           See the work →

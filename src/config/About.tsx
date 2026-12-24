@@ -1,10 +1,10 @@
 // About: the short bio and what each role means in practice.
-// From the résumé (Dec 2026).
+// From the resume (Dec 2026).
 export const about = {
   name: 'Keshav Laddha',
   description:
     'Software engineer working across applied AI, AI backends and full-stack product engineering.',
-  // shown on the home page; the bracketed note is visible on purpose until the résumé arrives
+  // shown on the home page; the bracketed note is visible on purpose until the resume arrives
   bio: [
     'I like the part of AI work that happens after the demo: getting answers grounded in the right data, keeping latency and cost in check, and wrapping it all in services and interfaces that hold up when real people use them.',
     'I am a Software Development Engineer at Hero Vired, where I joined as an intern in January 2026. I work on the backend, data and AI layer of a university-partner platform: incentives, notifications, scheduling and an AI assistant for partners. I studied Electronics and Communication Engineering at LNMIIT Jaipur (2022–2026).',

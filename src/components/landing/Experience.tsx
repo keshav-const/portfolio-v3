@@ -11,9 +11,9 @@ export default function Experience() {
     <Section id="experience">
       <SectionHeading subHeading="Experience" heading="Where I've worked" />
       {experiences.length === 0 ? (
-        // PLACEHOLDER until the résumé is in; deliberately visible so it is not shipped by accident
+        // PLACEHOLDER until the resume is in; deliberately visible so it is not shipped by accident
         <div className="border-border text-muted-foreground mt-8 rounded-2xl border border-dashed p-6 font-mono text-sm">
-          [Placeholder] Roles, dates and highlights will be added from the résumé.
+          [Placeholder] Roles, dates and highlights will be added from the resume.
         </div>
       ) : (
         <>
