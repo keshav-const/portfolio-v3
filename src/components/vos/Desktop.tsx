@@ -8,7 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Boot } from './Boot';
 import { ChartBackdrop, type Slot, chartLayout } from './Chart';
 import { Toasts } from './Toasts';
-import { Win, launchFrom } from './Win';
+import { launchFrom, type Layout, OTHER, snapRect, Win } from './Win';
 import { Files, type NotePreview } from './apps/Files';
 import { Calculator, Clock as ClockApp, Mines, Noughts, Notepad, Snake } from './apps';
 import { About, Mail, Resume, Settings, Viyat } from './apps/Small';
@@ -48,6 +48,35 @@ const MIN: Partial<Record<AppId, [number, number]>> = {
   noughts: [300, 380],
   notepad: [320, 260],
 };
+
+// the space beside a window that went to one side: the other windows, one press to put one there
+function SnapAssist({ rect, ids, onPick, onClose }: { rect: { x: number; y: number; w: number; h: number }; ids: AppId[]; onPick: (id: AppId) => void; onClose: () => void }) {
+  useEffect(() => {
+    const f = (e: PointerEvent) => !(e.target as HTMLElement).closest('.vos-assist') && onClose();
+    const t = setTimeout(() => window.addEventListener('pointerdown', f), 0);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('pointerdown', f);
+    };
+  }, [onClose]);
+  return (
+    <div className="vos-assist absolute z-[30] flex flex-col p-4" style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
+      <p className="mb-3 font-mono text-[11px] tracking-[0.14em] text-[var(--vos-dim)]">PUT A WINDOW BESIDE IT · ESC TO LEAVE</p>
+      <ul className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5 overflow-y-auto">
+        {ids.map((id) => (
+          <li key={id}>
+            <button type="button" onClick={() => onPick(id)} className="vos-assist-card flex w-full flex-col items-center gap-2 rounded-xl px-3 py-4 text-center">
+              <span className="vos-appicon size-[46px]">
+                <Icon name={APPS[id].icon} size={22} />
+              </span>
+              <span className="text-[13px] font-semibold">{APPS[id].title}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 function useMobile() {
   const [m, setM] = useState(false);
@@ -295,6 +324,8 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         setMenu(false);
         setCtx(null);
         setCc(false);
+        setWinMenu(false);
+        setAssist(null);
       }
     };
     // letting go of the held key picks the window that is lit
@@ -337,6 +368,80 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
     return () => window.removeEventListener('vos:todesk', f);
   });
   const onDesk = (id: AppId) => (wins?.[id].desk ?? 0) === wm.desk;
+  const shownHere = () =>
+    wins ? (Object.keys(APPS) as AppId[]).filter((id) => wins[id].open && !wins[id].min && (wins[id].desk ?? 0) === wm.desk).sort((a, b) => wins[b].z - wins[a].z) : [];
+
+  // split view. When a window goes to one side, the space left offers the other windows on this desk; the pick
+  // takes that space. Two windows side by side share their edge: pulling it resizes both.
+  const [assist, setAssist] = useState<{ id: AppId; rest: Layout } | null>(null);
+  useEffect(() => {
+    const f = (e: Event) => {
+      const { id, layout } = (e as CustomEvent<{ id: AppId; layout: Layout }>).detail;
+      const rest = OTHER[layout];
+      if (!rest || mobile) return;
+      const others = shownHere().filter((o) => o !== id);
+      // already filled by a window that sits there exactly: nothing to offer
+      const r0 = snapRect(rest);
+      const taken = others.some((o) => wins && Math.abs(wins[o].x - r0.x) < 3 && Math.abs(wins[o].w - r0.w) < 3);
+      setAssist(others.length && !taken ? { id, rest } : null);
+    };
+    window.addEventListener('vos:snapped', f);
+    return () => window.removeEventListener('vos:snapped', f);
+  });
+  const placeWin = (id: AppId, l: Layout) => {
+    wm.raise(id);
+    window.dispatchEvent(new CustomEvent('vos:place', { detail: { id, layout: l } }));
+  };
+  const linkedChange = (id: AppId, p: Partial<NonNullable<typeof wins>[AppId]>) => {
+    const o = wins?.[id];
+    // only a sideways pull of an edge (same top and height) carries over to the neighbour
+    if (!wins || !o || p.w === undefined || (p.y ?? o.y) !== o.y || (p.h ?? o.h) !== o.h) return wm.set(id, p);
+    const nx = p.x ?? o.x,
+      nw = p.w;
+    const right = o.x + o.w,
+      nright = nx + nw;
+    const same = (q: AppId) => q !== id && onDesk(q) && wins[q].open && !wins[q].min && Math.abs(wins[q].y - o.y) < 3 && Math.abs(wins[q].h - o.h) < 3;
+    wm.set(id, p);
+    for (const q of Object.keys(APPS) as AppId[]) {
+      if (!same(q)) continue;
+      const w = wins[q];
+      // the window to the right shares the right edge
+      if (nright !== right && Math.abs(w.x - (right + 8)) < 3) {
+        const x = Math.min(nright + 8, w.x + w.w - 320);
+        wm.set(q, { x, w: w.x + w.w - x });
+      }
+      // the window to the left shares the left edge
+      if (nx !== o.x && Math.abs(w.x + w.w + 8 - o.x) < 3) wm.set(q, { w: Math.max(320, nx - 8 - w.x) });
+    }
+  };
+  // tile every window on this desk into a grid; split the front two side by side
+  const tile = () => {
+    if (!wins) return;
+    const ids = shownHere();
+    if (!ids.length) return;
+    const vw = innerWidth,
+      top = 42,
+      h0 = innerHeight - top - 100;
+    const cols = Math.ceil(Math.sqrt((ids.length * (vw / h0)) / 1.4));
+    const rows = Math.ceil(ids.length / cols);
+    const chh = (h0 - (rows - 1) * 8) / rows;
+    ids.forEach((id, i) => {
+      const c = i % cols,
+        rr = Math.floor(i / cols);
+      const inRow = rr === rows - 1 ? ids.length - rr * cols : cols;
+      const w = (vw - 8 - inRow * 8) / inRow;
+      const o = wins[id];
+      wm.set(id, { x: Math.round(8 + c * (w + 8)), y: Math.round(top + rr * (chh + 8)), w: Math.round(w), h: Math.round(chh), prev: o.prev ?? { x: o.x, y: o.y, w: o.w, h: o.h } });
+    });
+    play('open');
+  };
+  const split = () => {
+    const [a, b] = shownHere();
+    if (!a) return;
+    placeWin(a, 'left');
+    if (b) setTimeout(() => placeWin(b, 'right'), 30);
+  };
+  const [winMenu, setWinMenu] = useState(false);
   const body = (id: AppId) => {
     switch (id) {
       case 'files':
@@ -554,6 +659,50 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
               >
                 Restart
               </button>
+            </div>
+          )}
+        </div>
+        <div className="relative hidden md:block">
+          <button type="button" onClick={() => setWinMenu((v) => !v)} aria-expanded={winMenu} aria-haspopup="menu" className="vos-mbtn text-[var(--vos-dim2)]">
+            Window
+          </button>
+          {winMenu && (
+            <div role="menu" className="vos-menu absolute top-[30px] left-0 z-[71] w-64 py-1.5" onClick={() => setWinMenu(false)}>
+              <button role="menuitem" type="button" className="vos-mi" onClick={split}>
+                Split the front two side by side
+              </button>
+              <button role="menuitem" type="button" className="vos-mi" onClick={tile}>
+                Tile every window on this desk
+              </button>
+              {focus && (
+                <>
+                  <button role="menuitem" type="button" className="vos-mi" onClick={() => placeWin(focus, 'left')}>
+                    {APPS[focus].title}: left half
+                  </button>
+                  <button role="menuitem" type="button" className="vos-mi" onClick={() => placeWin(focus, 'right')}>
+                    {APPS[focus].title}: right half
+                  </button>
+                  <button role="menuitem" type="button" className="vos-mi" onClick={() => placeWin(focus, 'fill')}>
+                    {APPS[focus].title}: fill the desk
+                  </button>
+                </>
+              )}
+              <button role="menuitem" type="button" className="vos-mi" onClick={() => openChart()}>
+                Star chart <kbd className="float-right font-mono text-[11px] opacity-60">ctrl `</kbd>
+              </button>
+              <hr className="my-1 border-[var(--vos-line)]" />
+              <p className="px-4 pt-0.5 pb-1 font-mono text-[10px] tracking-[0.12em] text-[var(--vos-dim)]">OPEN WINDOWS</p>
+              {wins && (Object.keys(APPS) as AppId[]).filter((id) => wins[id].open).length === 0 && <p className="px-4 pb-1.5 text-[12.5px] text-[var(--vos-dim)]">None yet.</p>}
+              {wins &&
+                (Object.keys(APPS) as AppId[])
+                  .filter((id) => wins[id].open)
+                  .map((id) => (
+                    <button key={id} role="menuitem" type="button" className="vos-mi flex items-center gap-2" onClick={() => wm.open(id)}>
+                      <Icon name={APPS[id].icon} size={14} />
+                      <span className="flex-1 truncate">{APPS[id].title}</span>
+                      <span className="font-mono text-[10.5px] opacity-60">{wins[id].min ? 'DOCK' : `DESK ${(wins[id].desk ?? 0) + 1}`}</span>
+                    </button>
+                  ))}
             </div>
           )}
         </div>
@@ -775,7 +924,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
                 focused={focus === id}
                 mobile={mobile}
                 onFocus={() => focus !== id && wm.raise(id)}
-                onChange={(p) => wm.set(id, p)}
+                onChange={(p) => linkedChange(id, p)}
                 onClose={() => wm.close(id)}
                 onMin={() => wm.minimise(id)}
                 minW={MIN[id]?.[0] ?? 320}
@@ -797,6 +946,17 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
             ))}
       </div>
 
+      {assist && wins && (
+        <SnapAssist
+          rect={snapRect(assist.rest)}
+          ids={shownHere().filter((o) => o !== assist.id)}
+          onPick={(o) => {
+            placeWin(o, assist.rest);
+            setAssist(null);
+          }}
+          onClose={() => setAssist(null)}
+        />
+      )}
       <Toasts />
       {cc && <ControlCentre onClose={() => setCc(false)} openApp={wm.open} onTurn={(el) => turn(el)} day={day} />}
       {launch && <Launcher onClose={() => setLaunch(false)} openApp={wm.open} openPage={go} />}

@@ -15,6 +15,18 @@ import { MENU_H, type Win as WinT } from './wm';
  */
 type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 type Snap = 'left' | 'right' | 'fill' | null;
+export type Layout = 'fill' | 'left' | 'right' | 'left2' | 'right1' | 'left1' | 'right2';
+const LAYOUTS: { id: Layout; label: string; box: [number, number] }[] = [
+  { id: 'fill', label: 'Fill the desk', box: [0, 1] },
+  { id: 'left', label: 'Left half', box: [0, 0.5] },
+  { id: 'right', label: 'Right half', box: [0.5, 1] },
+  { id: 'left2', label: 'Left two thirds', box: [0, 0.667] },
+  { id: 'right1', label: 'Right third', box: [0.667, 1] },
+  { id: 'left1', label: 'Left third', box: [0, 0.333] },
+  { id: 'right2', label: 'Right two thirds', box: [0.333, 1] },
+];
+// the space left beside a window placed in a layout, where another window can go
+export const OTHER: Partial<Record<Layout, Layout>> = { left: 'right', right: 'left', left2: 'right1', right1: 'left2', left1: 'right2', right2: 'left1' };
 const EDGES: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 const DOCK_H = 100; // room kept for the dock under a filled window
 
@@ -36,14 +48,18 @@ function dockDelta(id: string, el: HTMLElement | null, from?: DOMRect) {
   };
 }
 
-function snapRect(s: Exclude<Snap, null>) {
+// the place a layout gives a window: an 8px margin round the desk and an 8px gap between two windows
+export function snapRect(s: Layout) {
   const vw = window.innerWidth,
     vh = window.innerHeight;
   const top = MENU_H + 8,
     h = vh - top - DOCK_H;
   if (s === 'fill') return { x: 8, y: top, w: vw - 16, h };
-  const w = Math.round((vw - 24) / 2);
-  return { x: s === 'left' ? 8 : vw - w - 8, y: top, w, h };
+  const inner = vw - 24; // two windows and the gap between them
+  const share = s === 'left' || s === 'right' ? 0.5 : s === 'left2' || s === 'right2' ? 2 / 3 : 1 / 3;
+  const w = Math.round(inner * share);
+  const leftSide = s.startsWith('left');
+  return { x: leftSide ? 8 : vw - w - 8, y: top, w, h };
 }
 
 export function Win({
@@ -139,6 +155,18 @@ export function Win({
     };
   }, [id]);
   const fillRef = useRef<(only?: boolean) => void>(() => {});
+  const placeRef = useRef<(l: Layout) => void>(() => {});
+  // the layouts menu: hold the pointer on the fill button, or right-click it
+  const [layouts, setLayouts] = useState(false);
+  const hover = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const f = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; layout: Layout }>).detail;
+      if (d.id === id) placeRef.current(d.layout);
+    };
+    window.addEventListener('vos:place', f);
+    return () => window.removeEventListener('vos:place', f);
+  }, [id]);
 
   if (!shown) return null;
 
@@ -241,6 +269,7 @@ export function Win({
       const keep = prev ?? { x: win.x, y: win.y, w: win.w, h: win.h };
       animate();
       onChange({ ...snapRect(snap), prev: keep });
+      if (snap !== 'fill') snapped(snap);
     }
     drag.current = null;
     setSnap(null);
@@ -251,6 +280,15 @@ export function Win({
     setGrow('all');
     setTimeout(() => setGrow(null), 260);
   };
+  // tell the desk a window went to one side, so it can offer the other windows for the space left
+  const snapped = (l: Layout) => window.dispatchEvent(new CustomEvent('vos:snapped', { detail: { id, layout: l } }));
+  const place = (l: Layout) => {
+    setLayouts(false);
+    animate();
+    onChange({ ...snapRect(l), prev: prev ?? { x: win.x, y: win.y, w: win.w, h: win.h } });
+    if (l !== 'fill') snapped(l);
+  };
+  placeRef.current = place;
   const fill = (only = false) => {
     if (prev && only) return;
     animate();
@@ -359,9 +397,24 @@ export function Win({
                   >
                     <Icon name="min" size={14} />
                   </button>
+                  <span
+                    className="relative"
+                    onPointerEnter={() => {
+                      if (hover.current) clearTimeout(hover.current);
+                      hover.current = setTimeout(() => setLayouts(true), 450);
+                    }}
+                    onPointerLeave={() => {
+                      if (hover.current) clearTimeout(hover.current);
+                      hover.current = setTimeout(() => setLayouts(false), 260);
+                    }}
+                  >
                   <button
                     type="button"
                     onClick={() => fill()}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setLayouts((v) => !v);
+                    }}
                     className="vos-tbtn"
                     aria-label={
                       filled
@@ -372,6 +425,19 @@ export function Win({
                   >
                     <Icon name={filled ? 'restore' : 'max'} size={14} />
                   </button>
+                  {layouts && (
+                    <div role="menu" aria-label={`Place ${title}`} className="vos-menu vos-layouts absolute top-[30px] right-0 z-50 w-[212px] p-2" onPointerDown={(e) => e.stopPropagation()}>
+                      <p className="px-1 pb-1.5 font-mono text-[10px] tracking-[0.12em] text-[var(--vos-dim)]">PLACE THIS WINDOW</p>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {LAYOUTS.map((l) => (
+                          <button key={l.id} type="button" role="menuitem" title={l.label} aria-label={l.label} onClick={() => place(l.id)} className="vos-layout">
+                            <i style={{ left: `calc(3px + ${l.box[0] * 100}% - ${l.box[0] * 6}px + ${l.box[0] > 0 ? 1 : 0}px)`, width: `calc(${(l.box[1] - l.box[0]) * 100}% - ${(l.box[1] - l.box[0]) * 6}px - ${l.box[0] > 0 || l.box[1] < 1 ? 1 : 0}px)` }} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  </span>
                   <button
                     type="button"
                     onClick={() => leave('close')}
