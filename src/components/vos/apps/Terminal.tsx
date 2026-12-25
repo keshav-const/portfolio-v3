@@ -7,6 +7,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { kindOf, quip } from '../quips';
 import { setSkyMode, turnSky } from '../sky';
+import { setWind } from '../Wind';
 import { play, setSound, soundState } from '../sound';
 import { useGo } from '../useGo';
 import type { AppId } from '../wm';
@@ -116,6 +117,9 @@ const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
   get_time: (a) => `clock ${a.place}`,
   set_theme: (a) => `theme ${a.mode}`,
   set_sound: (a) => `sound ${a.on ? 'on' : 'off'}`,
+  set_wind: (a) => `wind ${a.on ? 'on' : 'off'}`,
+  arrange: (a) =>
+    a.op === 'side_by_side' ? `place ${a.target} | ${a.target2}` : a.op === 'desk' ? `desk ${a.desk}` : a.op === 'close_all' ? 'close all windows' : a.op === 'reset' ? 'put windows back' : `${a.op} ${a.target}`,
 };
 
 const HELP = `Commands
@@ -259,6 +263,9 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
   const doAction = (act: string, value: string) => {
     if (act === 'open') openTarget(value);
     else if (act === 'sound') setSound({ on: value === 'on' });
+    else if (act === 'wind') setWind(value === 'on');
+    // the windows themselves are the desktop's business: it hears this and moves them
+    else if (act === 'window') window.dispatchEvent(new CustomEvent('vos:wm', { detail: value }));
     else if (act === 'theme') {
       if (value === 'clock') setSkyMode('clock');
       else {

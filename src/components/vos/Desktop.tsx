@@ -381,6 +381,33 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
     window.addEventListener('vos:todesk', f);
     return () => window.removeEventListener('vos:todesk', f);
   });
+  // the Terminal assistant's arrange tool: "op", "op:app" or "side_by_side:left:right"
+  useEffect(() => {
+    const f = (e: Event) => {
+      const [op, a, b] = String((e as CustomEvent<string>).detail).split(':');
+      const id = a as AppId;
+      const known = (x: string) => x in APPS;
+      // a window has to be on screen before it can be placed: open it, then place it on the next frame
+      const show = (x: AppId, then: () => void) => {
+        if (!wins?.[x].open || wins[x].min) wm.open(x);
+        else wm.raise(x);
+        setTimeout(then, 60);
+      };
+      if (op === 'close_all') wm.closeAll();
+      else if (op === 'reset') wm.reset();
+      else if (op === 'desk') toDesk(Number(a) - 1);
+      else if (!known(id)) return;
+      else if (op === 'close') wm.close(id);
+      else if (op === 'minimise') window.dispatchEvent(new CustomEvent('vos:tuck', { detail: id }));
+      else if (op === 'fill' || op === 'left' || op === 'right') show(id, () => window.dispatchEvent(new CustomEvent('vos:place', { detail: { id, layout: op } })));
+      else if (op === 'side_by_side' && known(b) && !mobile) {
+        show(id, () => window.dispatchEvent(new CustomEvent('vos:place', { detail: { id, layout: 'left' } })));
+        show(b as AppId, () => window.dispatchEvent(new CustomEvent('vos:place', { detail: { id: b, layout: 'right' } })));
+      }
+    };
+    window.addEventListener('vos:wm', f);
+    return () => window.removeEventListener('vos:wm', f);
+  });
   const onDesk = (id: AppId) => (wins?.[id].desk ?? 0) === wm.desk;
   const shownHere = () =>
     wins ? (Object.keys(APPS) as AppId[]).filter((id) => wins[id].open && !wins[id].min && (wins[id].desk ?? 0) === wm.desk).sort((a, b) => wins[b].z - wins[a].z) : [];
@@ -408,8 +435,9 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
   };
   const linkedChange = (id: AppId, p: Partial<NonNullable<typeof wins>[AppId]>) => {
     const o = wins?.[id];
-    // only a sideways pull of an edge (same top and height) carries over to the neighbour
-    if (!wins || !o || p.w === undefined || (p.y ?? o.y) !== o.y || (p.h ?? o.h) !== o.h) return wm.set(id, p);
+    // only a sideways pull of an edge (same top and height) carries over to the neighbour; a snap or a
+    // maximise (they keep the old rect in prev) moves this window alone
+    if (!wins || !o || p.w === undefined || p.prev || (p.y ?? o.y) !== o.y || (p.h ?? o.h) !== o.h) return wm.set(id, p);
     const nx = p.x ?? o.x,
       nw = p.w;
     const right = o.x + o.w,

@@ -18,11 +18,12 @@ import { createParser } from 'eventsource-parser';
  * server and goes in a header.
  */
 
+export type Act = 'open' | 'theme' | 'sound' | 'wind' | 'window';
 export type Turn = { role: 'user' | 'model'; parts: { text: string }[] };
 export type Event =
   | { type: 'text'; text: string }
   | { type: 'tool'; name: string; args: Record<string, unknown> }
-  | { type: 'action'; act: 'open' | 'theme' | 'sound'; value: string }
+  | { type: 'action'; act: Act; value: string }
   | { type: 'error'; kind: 'quota' | 'upstream' | 'timeout' | 'offline' | 'stream'; reason: string }
   | { type: 'done'; model: string; rounds: number };
 
@@ -33,6 +34,8 @@ export const APP_TARGETS = ['files', 'resume', 'mail', 'about', 'viyat', 'settin
 export const PAGE_TARGETS = ['experience', 'notes', 'contact', 'projects'];
 export const PROJECT_TARGETS = projects.map((p) => slug(p.projectDetailsPageSlug));
 const OPEN_TARGETS = [...APP_TARGETS, ...PROJECT_TARGETS, ...PAGE_TARGETS];
+const WINDOW_TARGETS = [...APP_TARGETS, 'terminal'];
+const WINDOW_OPS = ['close', 'minimise', 'fill', 'left', 'right', 'side_by_side', 'close_all', 'reset', 'desk'];
 
 const TOOLS = [
   {
@@ -68,6 +71,26 @@ const TOOLS = [
         name: 'set_sound',
         description: 'Turn the OS sounds (clicks, keys, window sounds) on or off.',
         parameters: { type: 'OBJECT', properties: { on: { type: 'BOOLEAN' } }, required: ['on'] },
+      },
+      {
+        name: 'set_wind',
+        description: 'Start or stop the wind moving the grass in the wallpaper.',
+        parameters: { type: 'OBJECT', properties: { on: { type: 'BOOLEAN' } }, required: ['on'] },
+      },
+      {
+        name: 'arrange',
+        description:
+          "Manage the windows on the visitor's desk. op: close, minimise or fill (maximise) one window; left or right to snap it to half the screen; side_by_side puts target on the left and target2 on the right (opening them if needed); close_all; reset puts every window back where it started; desk switches to desk 1, 2 or 3. The Terminal itself is 'terminal'.",
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            op: { type: 'STRING', enum: WINDOW_OPS },
+            target: { type: 'STRING', enum: WINDOW_TARGETS },
+            target2: { type: 'STRING', enum: WINDOW_TARGETS },
+            desk: { type: 'INTEGER', description: '1, 2 or 3, for op desk' },
+          },
+          required: ['op'],
+        },
       },
     ],
   },
@@ -115,7 +138,7 @@ function timeIn(place: string, visitorTz?: string) {
   return out;
 }
 
-function runTool(name: string, args: Record<string, unknown>, visitorTz?: string): { result: unknown; action?: { act: 'open' | 'theme' | 'sound'; value: string } } {
+function runTool(name: string, args: Record<string, unknown>, visitorTz?: string): { result: unknown; action?: { act: Act; value: string } } {
   if (name === 'open') {
     const target = String(args.target || '').toLowerCase();
     if (!OPEN_TARGETS.includes(target)) return { result: { ok: false, error: `unknown target; one of ${OPEN_TARGETS.join(', ')}` } };
@@ -130,6 +153,28 @@ function runTool(name: string, args: Record<string, unknown>, visitorTz?: string
   if (name === 'set_sound') {
     const on = args.on === true || args.on === 'true';
     return { result: { ok: true, sound: on ? 'on' : 'off' }, action: { act: 'sound', value: on ? 'on' : 'off' } };
+  }
+  if (name === 'set_wind') {
+    const on = args.on === true || args.on === 'true';
+    return { result: { ok: true, wind: on ? 'on' : 'off' }, action: { act: 'wind', value: on ? 'on' : 'off' } };
+  }
+  if (name === 'arrange') {
+    const op = String(args.op || '');
+    const t = String(args.target || '').toLowerCase();
+    const t2 = String(args.target2 || '').toLowerCase();
+    if (!WINDOW_OPS.includes(op)) return { result: { ok: false, error: `op is one of ${WINDOW_OPS.join(', ')}` } };
+    if (op === 'desk') {
+      const d = Number(args.desk);
+      if (![1, 2, 3].includes(d)) return { result: { ok: false, error: 'desk is 1, 2 or 3' } };
+      return { result: { ok: true, desk: d }, action: { act: 'window', value: `desk:${d}` } };
+    }
+    if (op === 'close_all' || op === 'reset') return { result: { ok: true, op }, action: { act: 'window', value: op } };
+    if (!WINDOW_TARGETS.includes(t)) return { result: { ok: false, error: `target is one of ${WINDOW_TARGETS.join(', ')}` } };
+    if (op === 'side_by_side') {
+      if (!WINDOW_TARGETS.includes(t2) || t2 === t) return { result: { ok: false, error: 'side_by_side needs two different windows, target and target2' } };
+      return { result: { ok: true, left: t, right: t2 }, action: { act: 'window', value: `side_by_side:${t}:${t2}` } };
+    }
+    return { result: { ok: true, op, window: t }, action: { act: 'window', value: `${op}:${t}` } };
   }
   if (name === 'get_project') {
     const p = projects.find((x) => slug(x.projectDetailsPageSlug) === String(args.name || '').toLowerCase());
@@ -220,6 +265,32 @@ function bodyFor(model: string, contents: Content[], withThinking: boolean) {
 
 const urlFor = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
 
+/**
+ * Start one round. `waitMs` bounds the wait for the reply to start (the headers); once it streams, only the
+ * whole budget can cut it, so a long answer is never stopped halfway by the start timer.
+ */
+async function post(apiKey: string, model: string, contents: Content[], withThinking: boolean, waitMs: number, deadline: number) {
+  const ac = new AbortController();
+  const start = setTimeout(() => ac.abort(new Error('no reply in time')), waitMs);
+  const all = setTimeout(() => ac.abort(new Error('out of time')), Math.max(0, deadline - Date.now()));
+  (all as { unref?: () => void }).unref?.();
+  try {
+    const res = await fetch(urlFor(model), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: bodyFor(model, contents, withThinking),
+      signal: ac.signal,
+    });
+    clearTimeout(start);
+    if (!res.ok) clearTimeout(all);
+    return res;
+  } catch (e) {
+    clearTimeout(start);
+    clearTimeout(all);
+    throw e;
+  }
+}
+
 /** Open the first round, moving through the models until one answers. */
 async function firstRound(apiKey: string, contents: Content[], deadline: number) {
   const candidates = [...new Set([process.env.GEMINI_MODEL, workingModel, ...FALLBACK_MODELS].filter(Boolean) as string[])];
@@ -235,12 +306,8 @@ async function firstRound(apiKey: string, contents: Content[], deadline: number)
       const left = deadline - Date.now();
       if (left < 2500) return { error: { kind, reason: tried.length > 1 ? `${reason}; tried ${tried.length} models` : reason || 'no answer in time' } };
       try {
-        const res = await fetch(urlFor(model), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: bodyFor(model, contents, withThinking),
-          signal: AbortSignal.timeout(Math.min(12000, left)),
-        });
+        // the first model gets a short wait for its reply to start, so a slow one leaves time for the next
+        const res = await post(apiKey, model, contents, withThinking, Math.min(mi === 0 && candidates.length > 1 ? 5000 : 11000, left), deadline);
         if (res.ok) {
           workingModel = model;
           return { res, model, withThinking };
@@ -348,12 +415,7 @@ export async function converse(apiKey: string, history: Turn[], message: string,
     const left = deadline - Date.now();
     if (left < 2500) return emit({ type: 'error', kind: 'timeout', reason: 'no answer in time' });
     try {
-      res = await fetch(urlFor(model), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: bodyFor(model, contents, withThinking),
-        signal: AbortSignal.timeout(Math.min(15000, left)),
-      });
+      res = await post(apiKey, model, contents, withThinking, Math.min(15000, left), deadline);
     } catch (e) {
       console.error('Gemini follow-up failed:', model, e);
       return emit({ type: 'error', kind: 'timeout', reason: 'no answer in time' });
