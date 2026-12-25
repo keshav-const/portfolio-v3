@@ -29,7 +29,7 @@ export type Event =
 const slug = (href: string) => href.split('/').pop() as string;
 const plain = (s: string) => s.replace(/\*/g, '');
 
-export const APP_TARGETS = ['files', 'resume', 'mail', 'about', 'viyat', 'settings', 'calculator', 'clock', 'notepad', 'snake', 'mines', 'noughts', 'evals'];
+export const APP_TARGETS = ['files', 'resume', 'mail', 'about', 'viyat', 'settings', 'calculator', 'clock', 'notepad', 'snake', 'mines', 'noughts', 'pairs', 'slide', 'lander', 'evals'];
 export const PAGE_TARGETS = ['experience', 'notes', 'contact', 'projects'];
 export const PROJECT_TARGETS = projects.map((p) => slug(p.projectDetailsPageSlug));
 const OPEN_TARGETS = [...APP_TARGETS, ...PROJECT_TARGETS, ...PAGE_TARGETS];

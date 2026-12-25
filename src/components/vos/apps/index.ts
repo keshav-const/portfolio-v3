@@ -5,3 +5,6 @@ export { Notepad } from './Notepad';
 export { Noughts } from './Noughts';
 export { Snake } from './Snake';
 export { Evals } from './Evals';
+export { Pairs } from './Pairs';
+export { Slide } from './Slide';
+export { Lander } from './Lander';

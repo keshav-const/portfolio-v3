@@ -5,6 +5,9 @@
 import React from 'react';
 
 const P: Record<string, React.ReactNode> = {
+  pairs: <path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h6A1.5 1.5 0 0 1 13 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-6A1.5 1.5 0 0 1 4 17.5zM13 7.5l4.8 1.3a1.5 1.5 0 0 1 1 1.8l-2.3 8.6M8.5 9.5v5M6 12h5" />,
+  slide: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM15 16.5h4.5M17.5 14.5l2 2-2 2" />,
+  lander: <path d="M9 4h6l2 7H7zM8 11l-3 6M16 11l3 6M3.5 17h3M17.5 17h3M10.5 11l-1 3h5l-1-3M3 21h18" />,
   // a test tube with a tick: the assistant's evals
   evals: (
     <>

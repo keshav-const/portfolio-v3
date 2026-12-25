@@ -23,7 +23,10 @@ export type AppId =
   | 'snake'
   | 'mines'
   | 'noughts'
-  | 'evals';
+  | 'evals'
+  | 'pairs'
+  | 'slide'
+  | 'lander';
 
 export interface Win {
   open: boolean;
@@ -56,6 +59,9 @@ export const APPS: Record<AppId, { title: string; icon: AppId | 'logo'; kind: Ki
   mines: { title: 'Mines', icon: 'mines', kind: 'game' },
   noughts: { title: 'Noughts & Crosses', icon: 'noughts', kind: 'game' },
   evals: { title: 'Evals', icon: 'evals', kind: 'work' },
+  pairs: { title: 'Pairs', icon: 'pairs', kind: 'game' },
+  slide: { title: 'Slide', icon: 'slide', kind: 'game' },
+  lander: { title: 'Lander', icon: 'lander', kind: 'game' },
 };
 export const DESKS = 3;
 
@@ -91,6 +97,9 @@ function initial(vw: number, vh: number): Wins {
     mines: c(520, 600, Math.round(vw / 2 - 220), top + 10),
     noughts: c(440, 540, Math.round(vw / 2 - 220), top + 30),
     evals: c(720, 600, Math.round(vw / 2 - 360), top + 10),
+    pairs: c(560, 520, Math.round(vw / 2 - 280), top + 20),
+    slide: c(460, 540, Math.round(vw / 2 - 230), top + 20),
+    lander: c(640, 520, Math.round(vw / 2 - 320), top + 20),
   };
 }
 

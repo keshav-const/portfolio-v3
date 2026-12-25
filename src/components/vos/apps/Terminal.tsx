@@ -104,7 +104,7 @@ const APP_WORDS: Record<string, AppId> = {
   files: 'files', finder: 'files', resume: 'resume', cv: 'resume', mail: 'mail', email: 'mail',
   about: 'about', settings: 'settings', prefs: 'settings', viyat: 'viyat', game: 'viyat', terminal: 'terminal',
   calculator: 'calculator', calc: 'calculator', clock: 'clock', timer: 'clock', stopwatch: 'clock', notepad: 'notepad',
-  snake: 'snake', mines: 'mines', minesweeper: 'mines', noughts: 'noughts', tictactoe: 'noughts', evals: 'evals', tests: 'evals',
+  snake: 'snake', mines: 'mines', minesweeper: 'mines', noughts: 'noughts', tictactoe: 'noughts', evals: 'evals', tests: 'evals', pairs: 'pairs', memory: 'pairs', slide: 'slide', puzzle: 'slide', lander: 'lander',
 };
 
 // how a tool call reads in the Terminal, above the answer
@@ -121,7 +121,8 @@ const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
 const HELP = `Commands
   ls                  what's on this ship
   open <name>         open an app or a project: open files, open rasta
-                      apps: calculator, clock, notepad, snake, mines, noughts, evals
+                      apps: calculator, clock, notepad, evals
+                      games: snake, mines, noughts, pairs, slide, lander
   cat resume          read the resume
   whoami · stack      who I am, what I use
   neofetch            the system card
@@ -292,7 +293,7 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
         return say(past.length ? past.slice().reverse().map((p, i) => `${String(i + 1).padStart(3)}  ${p}`).join('\n') : 'Nothing yet.');
       case 'ls':
         return say(
-          `apps/      files  terminal  resume  mail  about  viyat  settings\n           calculator  clock  notepad  snake  mines  noughts  evals\nprojects/  ${projects.map((p) => slug(p.projectDetailsPageSlug)).join('  ')}\npages/     experience  notes  contact`,
+          `apps/      files  terminal  resume  mail  about  viyat  settings\n           calculator  clock  notepad  evals\n           snake  mines  noughts  pairs  slide  lander\nprojects/  ${projects.map((p) => slug(p.projectDetailsPageSlug)).join('  ')}\npages/     experience  notes  contact`,
         );
       case 'whoami':
         return say(`${heroConfig.name}\n${heroConfig.title}\n${heroConfig.status}`);
