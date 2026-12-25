@@ -18,7 +18,7 @@ import { Icon, type IconName } from './icons';
 import { preloadDay, setSkyMode, turnSky } from './sky';
 import { useGo } from './useGo';
 import { Wind } from './Wind';
-import { onSound, play, setSound, soundState } from './sound';
+import { keySound, onSound, play, setSound, soundState } from './sound';
 import { toast } from './toast';
 import { APPS, type AppId, DESKS, useWindows } from './wm';
 
@@ -328,6 +328,15 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         setAssist(null);
       }
     };
+    // typing in any text field on the desk sounds like a keyboard: letters, Space, Backspace and Enter each
+    // have their own key (held keys repeat only for Backspace, like a real one being held down)
+    const typeSound = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || (e.repeat && e.key !== 'Backspace')) return;
+      const el = e.target as HTMLElement;
+      const field = el.closest?.('textarea, [contenteditable=true], input:not([type]), input[type=text], input[type=search], input[type=email]');
+      if (field) keySound(e.key);
+    };
+    window.addEventListener('keydown', typeSound, true);
     // letting go of the held key picks the window that is lit
     const up = (e: KeyboardEvent) => {
       const c = chartRef.current;
@@ -338,6 +347,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
     window.addEventListener('keyup', up);
     return () => {
       window.removeEventListener('keydown', k);
+      window.removeEventListener('keydown', typeSound, true);
       window.removeEventListener('keyup', up);
     };
   });
@@ -781,7 +791,7 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
           {heroConfig.name}
         </h1>
         <p className="mt-3 max-w-[36rem] text-[clamp(15px,1.25vw,19px)] leading-[1.45] font-medium text-[#2e170e]">
-          Backend, data and applied AI engineer. {heroConfig.status}.
+          Applied AI and AI backend engineer. {heroConfig.status}.
         </p>
       </section>
 

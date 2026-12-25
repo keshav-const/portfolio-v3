@@ -373,7 +373,6 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key.length === 1) play('key');
             if (e.key === 'ArrowUp' && past.length) {
               e.preventDefault();
               const n = Math.min(past.length - 1, pi + 1);

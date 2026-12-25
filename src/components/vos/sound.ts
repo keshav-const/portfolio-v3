@@ -1,10 +1,11 @@
 /*
  * Viyat OS sounds, made in the browser with Web Audio (no files): a soft click for presses, a rising blip
- * when a window opens, a falling one when it closes, a tick for keys and a low buzz for errors. On by
+ * when a window opens, a falling one when it closes, a mechanical key for typing (its own sound for
+ * Backspace, Enter and Space) and a low buzz for errors. On by
  * default at a low volume, remembered per visitor, and silent until the first press (browsers block audio
  * before a gesture anyway).
  */
-export type Sound = 'click' | 'open' | 'close' | 'key' | 'error' | 'boot';
+export type Sound = 'click' | 'open' | 'close' | 'key' | 'back' | 'enter' | 'space' | 'error' | 'boot';
 
 let ctx: AudioContext | null = null;
 const KEY = 'vos-sound';
@@ -48,6 +49,61 @@ function tone(freq: number, to: number, dur: number, gain: number, type: Oscilla
   o.stop(t + dur + 0.02);
 }
 
+// A keyboard switch is two sounds: the click of the stem (a very short burst of filtered noise) and the
+// thock of the keycap bottoming out (a low, fast-decaying body). Each press varies a little, as real keys do.
+let noise: AudioBuffer | null = null;
+function noiseBuf(c: AudioContext) {
+  if (noise) return noise;
+  noise = c.createBuffer(1, Math.round(c.sampleRate * 0.08), c.sampleRate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return noise;
+}
+function keyPress({ click, body, gain, len }: { click: number; body: number; gain: number; len: number }) {
+  if (!ctx) return;
+  const c = ctx;
+  const t = c.currentTime;
+  const jit = 1 + (Math.random() - 0.5) * 0.14;
+  const g0 = gain * vol * (0.85 + Math.random() * 0.3);
+  // stem click
+  const n = c.createBufferSource();
+  n.buffer = noiseBuf(c);
+  n.playbackRate.value = jit;
+  const bp = c.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = click * jit;
+  bp.Q.value = 1.4;
+  const ng = c.createGain();
+  ng.gain.setValueAtTime(g0 * 0.9, t);
+  ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.022 * len);
+  n.connect(bp).connect(ng).connect(c.destination);
+  n.start(t);
+  n.stop(t + 0.05);
+  // keycap thock, a hair later
+  const o = c.createOscillator();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(body * jit, t + 0.004);
+  o.frequency.exponentialRampToValueAtTime(body * 0.55 * jit, t + 0.05 * len);
+  const og = c.createGain();
+  og.gain.setValueAtTime(0.0001, t);
+  og.gain.exponentialRampToValueAtTime(g0 * 0.75, t + 0.006);
+  og.gain.exponentialRampToValueAtTime(0.0001, t + 0.06 * len);
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 1200;
+  o.connect(og).connect(lp).connect(c.destination);
+  o.start(t);
+  o.stop(t + 0.08 * len);
+}
+
+/** The sound for a key on a keyboard event, or nothing for keys that don't type (Shift, arrows…). */
+export function keySound(key: string) {
+  if (key === 'Backspace' || key === 'Delete') play('back');
+  else if (key === 'Enter') play('enter');
+  else if (key === ' ') play('space');
+  else if (key.length === 1) play('key');
+}
+
 export function play(s: Sound) {
   if (!on || typeof window === 'undefined') return;
   try {
@@ -61,7 +117,20 @@ export function play(s: Sound) {
       tone(1900, 1200, 0.035, 0.12, 'triangle');
       break;
     case 'key':
-      tone(2600, 2200, 0.018, 0.04, 'square');
+      keyPress({ click: 3200, body: 260, gain: 0.16, len: 1 });
+      break;
+    case 'back':
+      // a lower, drier key
+      keyPress({ click: 2300, body: 200, gain: 0.15, len: 0.9 });
+      break;
+    case 'space':
+      // the long bar: deeper, with a stabiliser rattle
+      keyPress({ click: 1500, body: 150, gain: 0.18, len: 1.4 });
+      break;
+    case 'enter':
+      // the big key: a heavy thock and a short confirming tick
+      keyPress({ click: 1800, body: 130, gain: 0.22, len: 1.6 });
+      tone(1500, 1400, 0.03, 0.025, 'sine', 0.05);
       break;
     case 'open':
       tone(420, 840, 0.12, 0.1, 'sine');
