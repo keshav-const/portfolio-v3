@@ -7,9 +7,9 @@ import { createParser } from 'eventsource-parser';
 /*
  * The Terminal assistant, shared by /api/chat (one visitor's question) and /api/evals (the test set).
  *
- * It is a small agent: Gemini gets four tools and decides when to use them. Three look things up on the
- * server (a project's full details, the roles, the links); one, `open`, is an action that the Terminal
- * carries out in the visitor's browser (it opens an app, a project or a page). Each round streams; when a
+ * It is a small agent: Gemini gets tools and decides when to use them. Some look things up on the server (a
+ * project's full details, the roles, the links, the time anywhere); some are actions the Terminal carries out
+ * in the visitor's browser (open an app, a project or a page; switch day and dusk; sound on or off). Each round streams; when a
  * round ends with tool calls, the results go back and the next round starts, up to four rounds. Every step
  * is reported as an event, so the Terminal can show which tools ran.
  *
@@ -22,7 +22,7 @@ export type Turn = { role: 'user' | 'model'; parts: { text: string }[] };
 export type Event =
   | { type: 'text'; text: string }
   | { type: 'tool'; name: string; args: Record<string, unknown> }
-  | { type: 'action'; open: string }
+  | { type: 'action'; act: 'open' | 'theme' | 'sound'; value: string }
   | { type: 'error'; kind: 'quota' | 'upstream' | 'timeout' | 'offline' | 'stream'; reason: string }
   | { type: 'done'; model: string; rounds: number };
 
@@ -54,15 +54,82 @@ const TOOLS = [
         parameters: { type: 'OBJECT', properties: { company: { type: 'STRING', description: 'optional, e.g. Hero Vired' } } },
       },
       { name: 'get_contact', description: "Keshav's email and profile links." },
+      {
+        name: 'get_time',
+        description: "The current date and time in a city, country or IANA time zone, and how far it is from the visitor's own clock. Use it for any question about the time or date somewhere.",
+        parameters: { type: 'OBJECT', properties: { place: { type: 'STRING', description: 'a city, a country or an IANA zone such as Europe/London; "here" for the visitor' } }, required: ['place'] },
+      },
+      {
+        name: 'set_theme',
+        description: 'Change the look of Viyat OS: day (midday sky), dusk, or clock (follow the time of day). Use when the visitor asks for light or dark, day or night.',
+        parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['day', 'dusk', 'clock'] } }, required: ['mode'] },
+      },
+      {
+        name: 'set_sound',
+        description: 'Turn the OS sounds (clicks, keys, window sounds) on or off.',
+        parameters: { type: 'OBJECT', properties: { on: { type: 'BOOLEAN' } }, required: ['on'] },
+      },
     ],
   },
 ];
 
-function runTool(name: string, args: Record<string, unknown>): { result: unknown; action?: string } {
+// Places people ask about whose zone isn't named after them; anything else is matched against the zone
+// names the runtime knows (Europe/London, America/New_York…), so no outside service is needed.
+const ZONE_ALIAS: Record<string, string> = {
+  india: 'Asia/Kolkata', delhi: 'Asia/Kolkata', 'new delhi': 'Asia/Kolkata', mumbai: 'Asia/Kolkata', bangalore: 'Asia/Kolkata', bengaluru: 'Asia/Kolkata', jaipur: 'Asia/Kolkata', chennai: 'Asia/Kolkata', hyderabad: 'Asia/Kolkata', pune: 'Asia/Kolkata', kolkata: 'Asia/Kolkata',
+  uk: 'Europe/London', england: 'Europe/London', britain: 'Europe/London', 'united kingdom': 'Europe/London', scotland: 'Europe/London', edinburgh: 'Europe/London', manchester: 'Europe/London',
+  usa: 'America/New_York', us: 'America/New_York', 'united states': 'America/New_York', america: 'America/New_York', boston: 'America/New_York', washington: 'America/New_York', 'washington dc': 'America/New_York', miami: 'America/New_York', atlanta: 'America/New_York',
+  'san francisco': 'America/Los_Angeles', sf: 'America/Los_Angeles', seattle: 'America/Los_Angeles', 'silicon valley': 'America/Los_Angeles', california: 'America/Los_Angeles', 'los angeles': 'America/Los_Angeles', la: 'America/Los_Angeles', 'san jose': 'America/Los_Angeles',
+  texas: 'America/Chicago', austin: 'America/Chicago', dallas: 'America/Chicago', houston: 'America/Chicago', canada: 'America/Toronto', montreal: 'America/Toronto', ottawa: 'America/Toronto',
+  japan: 'Asia/Tokyo', china: 'Asia/Shanghai', beijing: 'Asia/Shanghai', germany: 'Europe/Berlin', munich: 'Europe/Berlin', france: 'Europe/Paris', spain: 'Europe/Madrid', italy: 'Europe/Rome', netherlands: 'Europe/Amsterdam', ireland: 'Europe/Dublin',
+  australia: 'Australia/Sydney', uae: 'Asia/Dubai', 'abu dhabi': 'Asia/Dubai', 'saudi arabia': 'Asia/Riyadh', russia: 'Europe/Moscow', brazil: 'America/Sao_Paulo', korea: 'Asia/Seoul', 'south korea': 'Asia/Seoul', vietnam: 'Asia/Ho_Chi_Minh', thailand: 'Asia/Bangkok', indonesia: 'Asia/Jakarta', nepal: 'Asia/Kathmandu', pakistan: 'Asia/Karachi', bangladesh: 'Asia/Dhaka', 'sri lanka': 'Asia/Colombo', 'new zealand': 'Pacific/Auckland', utc: 'UTC', gmt: 'UTC',
+};
+let ZONES: string[] | null = null;
+function zoneFor(place: string, visitorTz?: string): string | null {
+  const q = place.trim().toLowerCase().replace(/[.?!]/g, '');
+  if (!q || q === 'here' || q === 'local' || q === 'my time') return visitorTz || null;
+  if (ZONE_ALIAS[q]) return ZONE_ALIAS[q];
+  ZONES ??= (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') || [];
+  const exact = ZONES.find((z) => z.toLowerCase() === q);
+  if (exact) return exact;
+  const key = q.replace(/\s+/g, '_');
+  return ZONES.find((z) => z.toLowerCase().split('/').pop() === key) || null;
+}
+const offsetMin = (zone: string, at: Date) => {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }).formatToParts(at).find((x) => x.type === 'timeZoneName')?.value || 'GMT';
+  const m = p.match(/GMT([+-])(\d{2}):?(\d{2})?/);
+  return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) : 0;
+};
+function timeIn(place: string, visitorTz?: string) {
+  const zone = zoneFor(place, visitorTz);
+  if (!zone) return { error: `don't know where "${place}" is; try a city or an IANA zone like Europe/London` };
+  const now = new Date();
+  const fmt = (z: string) => new Intl.DateTimeFormat('en-GB', { timeZone: z, weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(now);
+  const out: Record<string, unknown> = { place, zone, now: fmt(zone) };
+  if (visitorTz && visitorTz !== zone) {
+    const d = offsetMin(zone, now) - offsetMin(visitorTz, now);
+    const h = Math.abs(d) / 60;
+    out.visitor = { zone: visitorTz, now: fmt(visitorTz) };
+    out.difference = d === 0 ? 'same time as the visitor' : `${Number.isInteger(h) ? h : h.toFixed(1)} h ${d > 0 ? 'ahead of' : 'behind'} the visitor`;
+  }
+  return out;
+}
+
+function runTool(name: string, args: Record<string, unknown>, visitorTz?: string): { result: unknown; action?: { act: 'open' | 'theme' | 'sound'; value: string } } {
   if (name === 'open') {
     const target = String(args.target || '').toLowerCase();
     if (!OPEN_TARGETS.includes(target)) return { result: { ok: false, error: `unknown target; one of ${OPEN_TARGETS.join(', ')}` } };
-    return { result: { ok: true, opened: target }, action: target };
+    return { result: { ok: true, opened: target }, action: { act: 'open', value: target } };
+  }
+  if (name === 'get_time') return { result: timeIn(String(args.place || ''), visitorTz) };
+  if (name === 'set_theme') {
+    const mode = String(args.mode || '');
+    if (!['day', 'dusk', 'clock'].includes(mode)) return { result: { ok: false, error: 'mode is day, dusk or clock' } };
+    return { result: { ok: true, mode }, action: { act: 'theme', value: mode } };
+  }
+  if (name === 'set_sound') {
+    const on = args.on === true || args.on === 'true';
+    return { result: { ok: true, sound: on ? 'on' : 'off' }, action: { act: 'sound', value: on ? 'on' : 'off' } };
   }
   if (name === 'get_project') {
     const p = projects.find((x) => slug(x.projectDetailsPageSlug) === String(args.name || '').toLowerCase());
@@ -249,7 +316,7 @@ async function readRound(res: Response, emit: (e: Event) => void) {
  * Answer one message. Events go to `emit` as they happen; resolves when the answer is complete.
  * `budgetMs` is the whole time allowed, all rounds together.
  */
-export async function converse(apiKey: string, history: Turn[], message: string, emit: (e: Event) => void, budgetMs = 36000) {
+export async function converse(apiKey: string, history: Turn[], message: string, emit: (e: Event) => void, budgetMs = 36000, visitorTz?: string) {
   const deadline = Date.now() + budgetMs;
   const contents: Content[] = [
     ...history.map((m) => ({ role: m.role, parts: m.parts.map((p) => ({ text: m.role === 'user' ? sanitizeInput(p.text) : p.text })) })),
@@ -273,8 +340,8 @@ export async function converse(apiKey: string, history: Turn[], message: string,
     const responses = calls.map((p) => {
       const { name, args = {} } = p.functionCall!;
       emit({ type: 'tool', name, args });
-      const { result, action } = runTool(name, args);
-      if (action) emit({ type: 'action', open: action });
+      const { result, action } = runTool(name, args, visitorTz);
+      if (action) emit({ type: 'action', ...action });
       return { functionResponse: { name, response: { result } } };
     });
     contents.push({ role: 'user', parts: responses });

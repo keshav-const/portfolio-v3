@@ -61,6 +61,7 @@ export async function POST(request: NextRequest) {
               else if (e.type === 'done') model = e.model;
             },
             22000,
+            'Asia/Kolkata',
           );
         } catch (e) {
           error = String(e);

@@ -113,6 +113,9 @@ const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
   get_project: (a) => `read project ${a.name}`,
   get_experience: (a) => (a.company ? `read experience at ${a.company}` : 'read experience'),
   get_contact: () => 'read contact links',
+  get_time: (a) => `clock ${a.place}`,
+  set_theme: (a) => `theme ${a.mode}`,
+  set_sound: (a) => `sound ${a.on ? 'on' : 'off'}`,
 };
 
 const HELP = `Commands
@@ -187,7 +190,7 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: q, history: history.current.slice(-10) }),
+        body: JSON.stringify({ message: q, history: history.current.slice(-10), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
       if (!res.ok || !res.body) {
         let body: { kind?: string; reason?: string } | undefined;
@@ -215,7 +218,7 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
               patch(lid, { tools: [...tools], md: true });
               play('key');
             }
-            if (d.action?.open) setTimeout(() => openTarget(d.action.open), 250);
+            if (d.action) setTimeout(() => doAction(d.action.act, d.action.value), 250);
             if (d.text) {
               acc += d.text;
               // a faint tick as the answer comes in, no faster than a typist
@@ -249,6 +252,19 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
       return true;
     }
     return false;
+  };
+
+  // what the assistant's action tools do here, in the visitor's browser
+  const doAction = (act: string, value: string) => {
+    if (act === 'open') openTarget(value);
+    else if (act === 'sound') setSound({ on: value === 'on' });
+    else if (act === 'theme') {
+      if (value === 'clock') setSkyMode('clock');
+      else {
+        setSkyMode('manual');
+        turnSky(setTheme, value === 'day' ? 'light' : 'dark', { from: { x: innerWidth / 2, y: innerHeight / 2 } });
+      }
+    }
   };
 
   const run = async (raw: string) => {

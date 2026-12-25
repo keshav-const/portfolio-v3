@@ -21,6 +21,8 @@ const chatSchema = z.object({
     )
     .optional()
     .default([]),
+  // the visitor's time zone, for "what time is it in London" (how far ahead or behind them)
+  tz: z.string().max(64).optional(),
 });
 
 function getClientIP(request: NextRequest): string {
@@ -114,7 +116,7 @@ export async function POST(request: NextRequest) {
       queue.push(e);
       wake?.();
     };
-    const run = converse(apiKey, validatedData.history, validatedData.message, push)
+    const run = converse(apiKey, validatedData.history, validatedData.message, push, 36000, validatedData.tz)
       .catch((e) => {
         console.error('Assistant failed:', e);
         push({ type: 'error', kind: 'upstream', reason: 'the assistant failed' });
@@ -138,7 +140,7 @@ export async function POST(request: NextRequest) {
 
     const toSse = (e: Event) => {
       const d =
-        e.type === 'text' ? { text: e.text } : e.type === 'tool' ? { tool: { name: e.name, args: e.args } } : e.type === 'action' ? { action: { open: e.open } } : e.type === 'error' ? { error: e.reason, kind: e.kind, reason: e.reason } : { done: true, model: e.model, rounds: e.rounds };
+        e.type === 'text' ? { text: e.text } : e.type === 'tool' ? { tool: { name: e.name, args: e.args } } : e.type === 'action' ? { action: { act: e.act, value: e.value } } : e.type === 'error' ? { error: e.reason, kind: e.kind, reason: e.reason } : { done: true, model: e.model, rounds: e.rounds };
       return encoder.encode(`data: ${JSON.stringify(d)}\n\n`);
     };
     const stream = new ReadableStream({
