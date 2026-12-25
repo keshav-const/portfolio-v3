@@ -17,7 +17,7 @@ import type { AppId } from '../wm';
  * browser). When the assistant can't answer (quota spent, too many questions, the service down, a timeout,
  * no connection) the Terminal says so in its own voice, picked from a few lines per case, never a raw error.
  */
-type Line = { id: number; who: 'sys' | 'me'; text: string; busy?: boolean; tone?: 'warn'; md?: boolean };
+type Line = { id: number; who: 'sys' | 'me'; text: string; busy?: boolean; tone?: 'warn'; md?: boolean; tools?: string[] };
 
 // The assistant writes a little markdown: **bold**, `code`, [links](url), '- ' lists and the odd heading.
 // This turns that into Terminal text instead of showing the marks; a half-streamed '**' just waits.
@@ -104,13 +104,21 @@ const APP_WORDS: Record<string, AppId> = {
   files: 'files', finder: 'files', resume: 'resume', cv: 'resume', mail: 'mail', email: 'mail',
   about: 'about', settings: 'settings', prefs: 'settings', viyat: 'viyat', game: 'viyat', terminal: 'terminal',
   calculator: 'calculator', calc: 'calculator', clock: 'clock', timer: 'clock', stopwatch: 'clock', notepad: 'notepad',
-  snake: 'snake', mines: 'mines', minesweeper: 'mines', noughts: 'noughts', tictactoe: 'noughts',
+  snake: 'snake', mines: 'mines', minesweeper: 'mines', noughts: 'noughts', tictactoe: 'noughts', evals: 'evals', tests: 'evals',
+};
+
+// how a tool call reads in the Terminal, above the answer
+const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
+  open: (a) => `open ${a.target}`,
+  get_project: (a) => `read project ${a.name}`,
+  get_experience: (a) => (a.company ? `read experience at ${a.company}` : 'read experience'),
+  get_contact: () => 'read contact links',
 };
 
 const HELP = `Commands
   ls                  what's on this ship
   open <name>         open an app or a project: open files, open rasta
-                      apps: calculator, clock, notepad, snake, mines, noughts
+                      apps: calculator, clock, notepad, snake, mines, noughts, evals
   cat resume          read the resume
   whoami · stack      who I am, what I use
   neofetch            the system card
@@ -168,6 +176,8 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
     const lid = push('sys', quip('thinking'), { busy: true });
     setBusy(true);
     let acc = '';
+    const tools: string[] = [];
+    let lastTick = 0;
     const fail = (k: Parameters<typeof quip>[0], why?: string) => {
       play('error');
       const line = why ? `${quip(k)}\n(${why})` : quip(k);
@@ -199,9 +209,20 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
           if (!ln.startsWith('data: ')) continue;
           try {
             const d = JSON.parse(ln.slice(6));
-            if (d.error) return fail(kindOf(500, d));
+            if (d.error) return fail(kindOf(500, d), d.reason);
+            if (d.tool) {
+              tools.push((TOOL_LABEL[d.tool.name] || ((a: Record<string, unknown>) => `${d.tool.name} ${JSON.stringify(a)}`))(d.tool.args || {}));
+              patch(lid, { tools: [...tools], md: true });
+              play('key');
+            }
+            if (d.action?.open) setTimeout(() => openTarget(d.action.open), 250);
             if (d.text) {
               acc += d.text;
+              // a faint tick as the answer comes in, no faster than a typist
+              if (performance.now() - lastTick > 70) {
+                lastTick = performance.now();
+                play('tick');
+              }
               patch(lid, { text: acc, md: true });
             }
           } catch {}
@@ -215,6 +236,19 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
     } finally {
       setBusy(false);
     }
+  };
+
+  // open an app, a project or a page by its name; used by `open` and by the assistant's open tool
+  const openTarget = (target: string): boolean => {
+    if (APP_WORDS[target]) {
+      if (APP_WORDS[target] !== 'terminal') openApp(APP_WORDS[target]);
+      return true;
+    }
+    if (PAGES[target]) {
+      go(PAGES[target]);
+      return true;
+    }
+    return false;
   };
 
   const run = async (raw: string) => {
@@ -242,7 +276,7 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
         return say(past.length ? past.slice().reverse().map((p, i) => `${String(i + 1).padStart(3)}  ${p}`).join('\n') : 'Nothing yet.');
       case 'ls':
         return say(
-          `apps/      files  terminal  resume  mail  about  viyat  settings\n           calculator  clock  notepad  snake  mines  noughts\nprojects/  ${projects.map((p) => slug(p.projectDetailsPageSlug)).join('  ')}\npages/     experience  notes  contact`,
+          `apps/      files  terminal  resume  mail  about  viyat  settings\n           calculator  clock  notepad  snake  mines  noughts  evals\nprojects/  ${projects.map((p) => slug(p.projectDetailsPageSlug)).join('  ')}\npages/     experience  notes  contact`,
         );
       case 'whoami':
         return say(`${heroConfig.name}\n${heroConfig.title}\n${heroConfig.status}`);
@@ -299,6 +333,8 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
           say(`Opening ${target}…`);
           return go(PAGES[target]);
         }
+        // plain words ("open his resume", "show me rasta") are for the assistant, which can open things too
+        if (target.includes(' ')) return ask(cmd);
         play('error');
         return say(`${word}: ${target}: no such file or app. ls shows what's here.`, { tone: 'warn' });
       }
@@ -336,6 +372,11 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
           ) : (
             l.md && l.tone !== 'warn' ? (
               <div key={l.id} className="vos-md mt-1 max-w-[76ch]">
+                {l.tools?.map((t, i) => (
+                  <p key={i} className="vos-toolcall">
+                    <span aria-hidden>⏺</span> {t}
+                  </p>
+                ))}
                 <Markdown text={l.text} go={go} cmd={l.busy ? undefined : run} />
                 {l.busy && <span className="cursor-blink">▍</span>}
               </div>
