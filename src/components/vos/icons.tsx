@@ -5,6 +5,13 @@
 import React from 'react';
 
 const P: Record<string, React.ReactNode> = {
+  // a test tube with a tick: the assistant's evals
+  evals: (
+    <>
+      <path d="M9 3h6M10 3v6.5L5.2 18a2 2 0 0 0 1.8 3h10a2 2 0 0 0 1.8-3L14 9.5V3" />
+      <path d="M9.5 15.5l1.8 1.8 3.4-3.6" />
+    </>
+  ),
   calculator: (
     <>
       <path d="M6 3h12v18H6z" />

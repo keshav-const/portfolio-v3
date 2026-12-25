@@ -22,7 +22,8 @@ export type AppId =
   | 'notepad'
   | 'snake'
   | 'mines'
-  | 'noughts';
+  | 'noughts'
+  | 'evals';
 
 export interface Win {
   open: boolean;
@@ -54,6 +55,7 @@ export const APPS: Record<AppId, { title: string; icon: AppId | 'logo'; kind: Ki
   snake: { title: 'Snake', icon: 'snake', kind: 'game' },
   mines: { title: 'Mines', icon: 'mines', kind: 'game' },
   noughts: { title: 'Noughts & Crosses', icon: 'noughts', kind: 'game' },
+  evals: { title: 'Evals', icon: 'evals', kind: 'work' },
 };
 export const DESKS = 3;
 
@@ -88,6 +90,7 @@ function initial(vw: number, vh: number): Wins {
     snake: c(520, 600, Math.round(vw / 2 - 260), top + 10),
     mines: c(520, 600, Math.round(vw / 2 - 220), top + 10),
     noughts: c(440, 540, Math.round(vw / 2 - 220), top + 30),
+    evals: c(720, 600, Math.round(vw / 2 - 360), top + 10),
   };
 }
 

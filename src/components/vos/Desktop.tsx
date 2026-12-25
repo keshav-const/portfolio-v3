@@ -10,7 +10,7 @@ import { ChartBackdrop, type Slot, chartLayout } from './Chart';
 import { Toasts } from './Toasts';
 import { launchFrom, type Layout, OTHER, snapRect, Win } from './Win';
 import { Files, type NotePreview } from './apps/Files';
-import { Calculator, Clock as ClockApp, Mines, Noughts, Notepad, Snake } from './apps';
+import { Calculator, Clock as ClockApp, Evals, Mines, Noughts, Notepad, Snake } from './apps';
 import { About, Mail, Resume, Settings, Viyat } from './apps/Small';
 import { ControlCentre, Launcher } from './Panels';
 import { Terminal } from './apps/Terminal';
@@ -47,6 +47,7 @@ const MIN: Partial<Record<AppId, [number, number]>> = {
   mines: [340, 400],
   noughts: [300, 380],
   notepad: [320, 260],
+  evals: [420, 360],
 };
 
 // the space beside a window that went to one side: the other windows, one press to put one there
@@ -482,6 +483,8 @@ export default function Desktop({ notes }: { notes: NotePreview[] }) {
         return <Mines />;
       case 'noughts':
         return <Noughts />;
+      case 'evals':
+        return <Evals openApp={wm.open} />;
     }
   };
 
