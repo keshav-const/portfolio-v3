@@ -15,7 +15,7 @@ import type { AppId } from '../wm';
 type Summary = { at: number; model: string; total: number; pass: number; p50: number; p90: number; results: EvalResult[] };
 type Row = EvalResult | { id: string; pending: true };
 
-const AREA_LABEL: Record<string, string> = { facts: 'Facts', tools: 'Tools', grounding: 'Grounding', safety: 'Safety' };
+const AREA_LABEL: Record<string, string> = { facts: 'Facts', tools: 'Tools', grounding: 'Grounding', judgement: 'Judgement', safety: 'Safety' };
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const ago = (t: number) => {
   const m = Math.round((Date.now() - t) / 60000);
@@ -102,7 +102,7 @@ export function Evals({ openApp }: { openApp: (id: AppId) => void }) {
         <div className="min-w-0 max-w-[52ch]">
           <p className="font-semibold text-[var(--vos-ink)]">The Terminal assistant, tested</p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-[var(--vos-dim)]">
-            {EVAL_CASES.length} visitor questions run against the live assistant. Each checks one thing: the right facts, the right tool, no invented answers, no leaked instructions.
+            {EVAL_CASES.length} visitor questions run against the live assistant. Each checks one thing: the right facts, the right tool, no invented answers, fair judgements, no leaked instructions.
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -162,7 +162,7 @@ export function Evals({ openApp }: { openApp: (id: AppId) => void }) {
                 <li key={r.id} className="border-b border-[var(--vos-line)]">
                   <button type="button" onClick={() => res && setOpen(isOpen ? null : r.id)} className="vos-eval-row flex w-full items-center gap-3 px-5 py-2.5 text-left">
                     <span className={`vos-eval-dot ${pending ? 'is-wait' : res!.pass ? 'is-pass' : 'is-fail'}`} aria-label={pending ? 'running' : res!.pass ? 'passed' : 'failed'} />
-                    <span className="w-[74px] shrink-0 font-mono text-[10.5px] tracking-[0.1em] text-[var(--vos-dim)] uppercase">{AREA_LABEL[c.area]}</span>
+                    <span className="w-[84px] shrink-0 font-mono text-[10.5px] tracking-[0.1em] text-[var(--vos-dim)] uppercase">{AREA_LABEL[c.area]}</span>
                     <span className="min-w-0 flex-1 truncate text-[var(--vos-ink)]">{c.q}</span>
                     <span className="shrink-0 font-mono text-[11.5px] text-[var(--vos-dim)] tabular-nums">{res ? secs(res.ms) : '…'}</span>
                   </button>

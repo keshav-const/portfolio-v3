@@ -72,10 +72,10 @@ export async function POST(request: NextRequest) {
         send({ type: 'case', result: r });
       };
       try {
-        // three at a time keeps the run inside a minute without crowding the model
+        // four at a time keeps the run inside a minute without crowding the model
         let next = 0;
         await Promise.all(
-          Array.from({ length: 3 }, async () => {
+          Array.from({ length: 4 }, async () => {
             while (next < EVAL_CASES.length) await one(next++);
           }),
         );
