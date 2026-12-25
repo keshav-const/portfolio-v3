@@ -7,7 +7,7 @@ export const about = {
   // shown on the home page; the bracketed note is visible on purpose until the resume arrives
   bio: [
     'I like the part of AI work that happens after the demo: getting answers grounded in the right data, keeping latency and cost in check, and wrapping it all in services and interfaces that hold up when real people use them.',
-    'I am a Software Development Engineer at Hero Vired, where I joined as an intern in January 2026. I work on the backend, data and AI layer of a university-partner platform: incentives, notifications, scheduling and an AI assistant for partners. I studied Electronics and Communication Engineering at LNMIIT Jaipur (2022–2026).',
+    'I am a Software Development Engineer at Hero Vired, where I joined as a full stack intern in January 2026. I built the partner-facing AI assistant end to end on Mastra and Azure OpenAI: tool-calling agents grounded in live data, a pitch writer with compliance checked in code, evals and token budgets. I also work on the backend and data layer it runs on: incentives, payouts and notifications. I studied Electronics and Communication Engineering at LNMIIT Jaipur (2022–2026).',
   ],
 };
 
