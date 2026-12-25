@@ -1728,3 +1728,26 @@ html.vos-turn-slow::view-transition-old(root) {
 .vos-chip:disabled {
   opacity: 0.5;
 }
+
+/* Mines: hidden squares lift to a neutral tone on hover, so it never looks like a flag (flags are red) */
+:root {
+  --vos-flag: #d2553a;
+}
+/* unopened squares sit raised (lighter, a lit top edge); opened ones are flat and dark */
+.vos-mine-hidden,
+.vos-mine-flagged {
+  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--vos-ink) 14%, transparent);
+  transition: background-color 90ms ease;
+}
+.vos-mine-hidden {
+  background: color-mix(in oklab, var(--vos-panel-2) 86%, var(--vos-ink) 14%);
+}
+.vos-mine-hidden:hover {
+  background: color-mix(in oklab, var(--vos-panel-2) 74%, var(--vos-ink) 26%);
+}
+.vos-mine-flagged {
+  background: color-mix(in oklab, var(--vos-panel-2) 80%, var(--vos-flag) 20%);
+}
+.vos-mine-flagged:hover {
+  background: color-mix(in oklab, var(--vos-panel-2) 76%, var(--vos-flag) 24%);
+}

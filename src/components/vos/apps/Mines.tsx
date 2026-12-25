@@ -6,9 +6,12 @@ import { play } from '../sound';
 import { load, save, useRootFocus } from './kit';
 
 /*
- * Mines: clear the field without opening a mine. The first open is always safe (and opens a patch). Click
- * to open, right-click, long-press or Flag mode to flag, click a number whose flags are all placed to open
- * the rest around it. Keyboard: arrows move, Space or Enter opens, F flags, N starts over.
+ * Mines: clear the field without opening a mine. The first open is always safe (and opens a patch). A number
+ * says how many of the eight squares around it hide a mine; a flag marks a square you have worked out is a
+ * mine, so you don't open it by mistake. There are only as many flags as mines, and flags wait until the
+ * field is opened (before that there is nothing to reason from). Click to open; right-click, long-press or
+ * Flag mode to flag; click a number whose flags are all placed to open the rest around it.
+ * Keyboard: arrows move, Space or Enter opens, F flags, N starts over.
  */
 
 type Level = 'easy' | 'medium';
@@ -118,6 +121,7 @@ export function Mines() {
     setHit(-1);
     setSecs(0);
     setNewBest(false);
+    setTip('');
     setCursor((c) => (c >= 0 ? Math.min(c, LEVELS[lv].cols * LEVELS[lv].rows - 1) : c));
   };
 
@@ -170,8 +174,21 @@ export function Mines() {
     setBoard(finish(b, t0));
   };
 
+  const [tip, setTip] = useState('');
   const flag = (i: number) => {
     if (state === 'won' || state === 'lost' || board[i].open) return;
+    // a flag means "I've worked out this is a mine": nothing to work out before the first open
+    if (state === 'idle') {
+      play('error');
+      setTip('Open a square first: flags mark mines you have worked out from the numbers.');
+      return;
+    }
+    if (!board[i].flag && flags >= mines) {
+      play('error');
+      setTip(`All ${mines} flags are out. Take one back first.`);
+      return;
+    }
+    setTip('');
     play('key');
     setBoard((bd) => bd.map((x, j) => (j === i && !x.open ? { ...x, flag: !x.flag } : x)));
   };
@@ -230,8 +247,14 @@ export function Mines() {
     state === 'won'
       ? `Cleared in ${secs} s${newBest ? ' · new best' : ''}`
       : state === 'lost'
-        ? 'Boom.'
-        : 'Clear the field';
+        ? 'Boom. That one was a mine.'
+        : tip
+          ? tip
+          : state === 'idle'
+            ? 'Open any square. Each number counts the mines touching it.'
+            : flagMode
+              ? 'Flag mode: tap the squares you know are mines.'
+              : 'Open every square that is not a mine. Flag the ones you are sure of.';
   const b = best[level];
 
   return (
@@ -270,12 +293,13 @@ export function Mines() {
             play('click');
             setFlagMode((f) => !f);
           }}
+          title="Taps place flags instead of opening squares. A flag marks a square you are sure is a mine."
           className="vos-opt inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[12.5px]"
         >
           <FlagGlyph size={13} /> Flag mode
         </button>
         <div className="ml-auto flex items-center gap-3 font-mono text-[12px]">
-          <span title="Mines left" className="inline-flex items-center gap-1">
+          <span title="Mines left to flag" className="inline-flex items-center gap-1">
             <MineGlyph size={12} /> <b className="tabular-nums">{mines - flags}</b>
           </span>
           <span title="Time" className="tabular-nums">
@@ -299,7 +323,9 @@ export function Mines() {
               ? i === hit
                 ? 'bg-[var(--vos-warn)] text-[var(--vos-panel)]'
                 : 'bg-[var(--vos-panel)]'
-              : 'bg-[var(--vos-panel-2)] hover:bg-[var(--vos-sel)] cursor-pointer';
+              : c.flag
+                ? 'vos-mine-flagged cursor-pointer'
+                : 'vos-mine-hidden cursor-pointer';
             return (
               <button
                 key={i}
@@ -335,7 +361,7 @@ export function Mines() {
       </div>
 
       <div className="flex shrink-0 items-center gap-3 border-t border-[var(--vos-line)] px-3 py-2 text-[13px]">
-        <span className={`min-w-0 flex-1 truncate font-semibold ${state === 'lost' ? 'text-[var(--vos-warn)]' : state === 'won' ? 'text-[var(--vos-ok)]' : ''}`} aria-live="polite">
+        <span className={`min-w-0 flex-1 truncate ${tip ? 'text-[var(--vos-warn)]' : state === 'idle' || state === 'play' ? 'text-[var(--vos-dim)]' : 'font-semibold'} ${state === 'lost' ? 'text-[var(--vos-warn)]' : state === 'won' ? 'text-[var(--vos-ok)]' : ''}`} aria-live="polite">
           {status}
         </span>
         <span className="hidden font-mono text-[11.5px] text-[var(--vos-dim)] @xs:inline">Best {b !== undefined ? `${b} s` : '—'}</span>
@@ -359,7 +385,7 @@ function FlagGlyph({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d="M6 21V4" />
-      <path d="M6 4h11l-2.5 4L17 12H6" fill="var(--vos-acc)" stroke="var(--vos-acc)" />
+      <path d="M6 4h11l-2.5 4L17 12H6" fill="var(--vos-flag)" stroke="var(--vos-flag)" />
     </svg>
   );
 }
