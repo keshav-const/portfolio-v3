@@ -10,7 +10,7 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { Icon } from '../icons';
 import { nextTurn, onSky, setSkyMode, type SkyMode, skyMode, turnSky } from '../sky';
-import { onSound, play, setSound, soundState } from '../sound';
+import { onSound, PACKS, play, setSound, soundState } from '../sound';
 import { useGo } from '../useGo';
 import { onWind, setWind, windOn } from '../Wind';
 
@@ -254,6 +254,28 @@ export function Settings({ onReset }: { onReset: () => void }) {
             className="min-w-0 flex-1 accent-[var(--vos-acc)]"
           />
         </label>
+        <div className="mt-2 flex items-center gap-3 rounded-lg border border-[var(--vos-line)] px-3 py-2.5">
+          <span className="shrink-0">Keyboard</span>
+          <div role="radiogroup" aria-label="Keyboard sound" className="ml-auto flex gap-1.5">
+            {PACKS.map((pk) => (
+              <button
+                key={pk.id}
+                type="button"
+                role="radio"
+                aria-checked={snd.pack === pk.id}
+                disabled={!snd.on}
+                onClick={() => {
+                  setSound({ pack: pk.id });
+                  // a few keys, so the choice can be heard
+                  ['key', 'key', 'space', 'key', 'enter'].forEach((k, i) => setTimeout(() => play(k as 'key'), i * 110));
+                }}
+                className={`vos-chip ${snd.pack === pk.id ? 'is-on' : ''}`}
+              >
+                {pk.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </fieldset>
       <fieldset>
         <legend className="mb-2 font-mono text-[11px] tracking-[0.12em] text-[var(--vos-dim)]">DESK</legend>

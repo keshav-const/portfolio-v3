@@ -1682,3 +1682,49 @@ html.vos-turn-slow::view-transition-old(root) {
   background: color-mix(in oklab, var(--vos-acc) 14%, transparent);
   color: var(--vos-acc);
 }
+
+/* Terminal: a tool the assistant used, above its answer */
+.vos-toolcall {
+  font-size: 11.5px;
+  color: var(--vos-dim);
+}
+.vos-toolcall span {
+  color: var(--vos-acc);
+  font-size: 9px;
+  vertical-align: 1px;
+}
+
+/* Evals window */
+.vos-eval-row:hover {
+  background: color-mix(in oklab, var(--vos-acc) 7%, transparent);
+}
+.vos-eval-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-right: 1px;
+}
+.vos-eval-dot.is-pass {
+  background: #6f9a52;
+}
+.vos-eval-dot.is-fail {
+  background: var(--vos-warn);
+}
+.vos-eval-dot.is-wait {
+  border: 1.5px solid var(--vos-dim);
+  animation: vos-eval-wait 0.9s ease-in-out infinite alternate;
+}
+@keyframes vos-eval-wait {
+  to {
+    opacity: 0.3;
+  }
+}
+.vos-chip.is-on {
+  border-color: var(--vos-acc);
+  color: var(--vos-acc);
+  background: color-mix(in oklab, var(--vos-acc) 12%, transparent);
+}
+.vos-chip:disabled {
+  opacity: 0.5;
+}
