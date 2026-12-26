@@ -118,6 +118,13 @@ function Clock() {
 
 export default function Desktop({ notes }: { notes: NotePreview[] }) {
   const wm = useWindows();
+  // ?ask=… (the question links on the GitHub profile): open the Terminal, which sends the question itself
+  const askOpened = useRef(false);
+  useEffect(() => {
+    if (askOpened.current || !wm.wins) return;
+    askOpened.current = true;
+    if (new URLSearchParams(location.search).get('ask')) wm.open('terminal');
+  }, [wm.wins, wm]);
   const mobile = useMobile();
   const { resolvedTheme, setTheme } = useTheme();
   const [snd, setSnd] = useState(true);

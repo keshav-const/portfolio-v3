@@ -98,6 +98,8 @@ export function Boot() {
       seen = sessionStorage.getItem('vos-booted') === '1';
       sessionStorage.setItem('vos-booted', '1');
     } catch {}
+    // a link that arrives with a question (?ask=, from the GitHub profile) goes straight to the answer
+    if (new URLSearchParams(location.search).has('ask')) seen = true;
     if (seen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     setDay(document.documentElement.classList.contains('light'));
     setS('on');

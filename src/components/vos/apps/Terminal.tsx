@@ -174,6 +174,15 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
     if (greeted.current) return;
     greeted.current = true;
     say(`Viyat OS · vsh\nHi, I'm ${heroConfig.name.split(' ')[0]}'s terminal. Type help, or ask me anything about his work.`);
+    // arrived from a question link (?ask=…): send it once, then drop it from the address so a reload doesn't ask again
+    const url = new URL(location.href);
+    const q = url.searchParams.get('ask')?.trim().slice(0, 300);
+    if (q)
+      setTimeout(() => {
+        url.searchParams.delete('ask');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+        run(q);
+      }, 400);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
