@@ -108,6 +108,11 @@ const APP_WORDS: Record<string, AppId> = {
   snake: 'snake', mines: 'mines', minesweeper: 'mines', noughts: 'noughts', tictactoe: 'noughts', evals: 'evals', tests: 'evals', pairs: 'pairs', memory: 'pairs', slide: 'slide', puzzle: 'slide', lander: 'lander',
 };
 
+// real shell commands this terminal doesn't have; a lone one of these is a command typed by habit, not a question
+const SHELL_WORDS = new Set(
+  'pwd mkdir rmdir touch mv cp ln vi vim nvim nano emacs less more head tail grep find locate chmod chown sh bash zsh fish git npm npx pnpm yarn node python python3 pip pip3 go cargo make docker kubectl top htop ps kill killall ssh scp curl wget ping ifconfig ip uname which whereis tree du df env export alias unalias su apt brew dnf pacman systemctl reboot shutdown tar zip unzip diff awk sed xargs tmux screen'.split(' '),
+);
+
 // how a tool call reads in the Terminal, above the answer
 const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
   open: (a) => `open ${a.target}`,
@@ -382,8 +387,8 @@ export function Terminal({ openApp, closeSelf }: { openApp: (id: AppId) => void;
       say(`Opening ${word}…`);
       return go(PAGES[word]);
     }
-    // one unknown word that looks like a command; longer text is a question
-    if (!cmd.includes(' ') && !cmd.endsWith('?') && cmd.length < 16) {
+    // a lone word that looks like a shell command gets the manual; any other word ("hello", "thanks", "weather") is for the assistant
+    if (!cmd.includes(' ') && (SHELL_WORDS.has(word) || /^[-./~]|[/=|<>]/.test(cmd))) {
       play('error');
       return say(quip('unknown'), { tone: 'warn' });
     }
