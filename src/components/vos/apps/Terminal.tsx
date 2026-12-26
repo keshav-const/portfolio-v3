@@ -115,6 +115,7 @@ const TOOL_LABEL: Record<string, (a: Record<string, unknown>) => string> = {
   get_experience: (a) => (a.company ? `read experience at ${a.company}` : 'read experience'),
   get_contact: () => 'read contact links',
   get_time: (a) => `clock ${a.place}`,
+  get_weather: (a) => `weather ${a.place}`,
   set_theme: (a) => `theme ${a.mode}`,
   set_sound: (a) => `sound ${a.on ? 'on' : 'off'}`,
   set_wind: (a) => `wind ${a.on ? 'on' : 'off'}`,

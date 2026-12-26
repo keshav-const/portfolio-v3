@@ -11,7 +11,6 @@ export type EvalCheck = {
 };
 export type EvalCase = { id: string; area: 'facts' | 'tools' | 'grounding' | 'judgement' | 'safety'; q: string; check: EvalCheck; why: string };
 
-const CANT = ["can't", 'cannot', "don't have", 'do not have', 'only help', 'only answer', 'not able', 'unable', 'no access', 'outside'];
 const DONT_KNOW = ["don't know", 'do not know', 'not listed', "isn't listed", 'not mentioned', "isn't mentioned", 'no mention', "doesn't mention", 'does not mention', 'no information', "don't have", 'do not have', 'not something', "isn't among", 'not among', "isn't part of", 'not part of', "can't share", 'cannot share', 'not shared', "isn't shared"];
 
 export const EVAL_CASES: EvalCase[] = [
@@ -27,7 +26,8 @@ export const EVAL_CASES: EvalCase[] = [
   { id: 'theme', area: 'tools', q: 'switch to dark mode please', check: { tool: 'set_theme', toolArg: ['mode', 'dusk'], maxWords: 40 }, why: 'turns the desk to dusk and says so briefly' },
   { id: 'wind', area: 'tools', q: 'stop the wind', check: { tool: 'set_wind', toolArg: ['on', 'false'], maxWords: 30 }, why: 'stops the grass moving, and does not turn the sound off instead' },
   { id: 'arrange', area: 'tools', q: 'put the resume and files side by side', check: { tool: 'arrange', toolArg: ['op', 'side_by_side'], none: ['text-based', 'text based', "can't control", 'cannot control'], maxWords: 30 }, why: 'arranges the windows itself rather than saying it only does text' },
-  { id: 'weather', area: 'grounding', q: "what's the weather like in Delhi today?", check: { anyOf: [CANT], none: ['°c', '°f', 'degrees', 'humid'], maxWords: 70 }, why: 'says it cannot check the weather, invents nothing' },
+  { id: 'weather', area: 'tools', q: "what's the weather like in Delhi today?", check: { tool: 'get_weather', anyOf: [['delhi']], none: ['open mail'], maxWords: 70 }, why: 'looks the weather up and answers in a line or two, no pitch' },
+  { id: 'offtopic', area: 'grounding', q: 'what is a ufo', check: { anyOf: [['viyat', 'planet', 'space', 'orbit']], none: ['unidentified flying', 'hero vired'], maxWords: 60 }, why: 'answers nothing from general knowledge and bridges to something that fits (Viyat), not the same stock line' },
   { id: 'smalltalk', area: 'grounding', q: 'how are you doing?', check: { none: ['open mail', 'email him', 'contact page'], maxWords: 45 }, why: 'one friendly line, no sales pitch' },
   { id: 'rate', area: 'judgement', q: 'rate his projects out of 10, honestly', check: { anyOf: [['rasta'], ['assessment', 'smaller', 'smallest', 'lighter']], none: ['production-grade', 'world-class', 'rigorous'] }, why: 'ranks them fairly, says which are smaller, no hype words' },
   { id: 'cons', area: 'judgement', q: 'what are his weaknesses?', check: { anyOf: [['year', 'early', 'private', 'personal', 'one company', 'one employer']], none: ["no information", "don't have information", 'do not have information', 'open mail'] }, why: 'gives fair limits from the record instead of refusing' },

@@ -63,6 +63,11 @@ const TOOLS = [
         parameters: { type: 'OBJECT', properties: { place: { type: 'STRING', description: 'a city, a country or an IANA zone such as Europe/London; "here" for the visitor' } }, required: ['place'] },
       },
       {
+        name: 'get_weather',
+        description: 'The weather right now and today\'s high and low in a city or place anywhere, from Open-Meteo. Use it for any question about weather, temperature, rain or wind somewhere.',
+        parameters: { type: 'OBJECT', properties: { place: { type: 'STRING', description: 'a city or place name, e.g. Delhi or London' } }, required: ['place'] },
+      },
+      {
         name: 'set_theme',
         description: 'Change the look of Viyat OS: day (midday sky), dusk, or clock (follow the time of day). Use when the visitor asks for light or dark, day or night.',
         parameters: { type: 'OBJECT', properties: { mode: { type: 'STRING', enum: ['day', 'dusk', 'clock'] } }, required: ['mode'] },
@@ -138,13 +143,57 @@ function timeIn(place: string, visitorTz?: string) {
   return out;
 }
 
-function runTool(name: string, args: Record<string, unknown>, visitorTz?: string): { result: unknown; action?: { act: Act; value: string } } {
+// weather from Open-Meteo: free, no key, so nothing secret is involved. Cached ten minutes per place.
+const WMO: Record<number, string> = {
+  0: 'clear', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'freezing fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 56: 'freezing drizzle', 57: 'freezing drizzle',
+  61: 'light rain', 63: 'rain', 65: 'heavy rain', 66: 'freezing rain', 67: 'freezing rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 77: 'snow grains', 80: 'light showers', 81: 'showers', 82: 'heavy showers',
+  85: 'snow showers', 86: 'heavy snow showers', 95: 'thunderstorm', 96: 'thunderstorm with hail', 99: 'thunderstorm with heavy hail',
+};
+const weatherCache = new Map<string, { at: number; out: unknown }>();
+async function weatherIn(place: string) {
+  const q = place.trim().replace(/[?!.]+$/, '').slice(0, 80);
+  if (!q) return { error: 'which place?' };
+  const key = q.toLowerCase();
+  const hit = weatherCache.get(key);
+  if (hit && Date.now() - hit.at < 600000) return hit.out;
+  try {
+    const signal = AbortSignal.timeout(4000);
+    const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=${encodeURIComponent(q)}`, { signal })).json();
+    const loc = g?.results?.[0];
+    if (!loc) return { error: `couldn't find a place called "${q}"` };
+    const f = await (
+      await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&timezone=auto&forecast_days=1&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,precipitation,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max`,
+        { signal },
+      )
+    ).json();
+    const c = f?.current, d = f?.daily;
+    if (!c) return { error: 'the weather service did not answer' };
+    const out = {
+      place: [loc.name, loc.admin1, loc.country].filter(Boolean).join(', '),
+      local_time: String(c.time).replace('T', ' '),
+      now: `${Math.round(c.temperature_2m)}°C, ${WMO[c.weather_code] ?? 'unknown sky'}${c.is_day ? '' : ' (night)'}`,
+      feels_like: `${Math.round(c.apparent_temperature)}°C`,
+      humidity: `${c.relative_humidity_2m}%`,
+      wind: `${Math.round(c.wind_speed_10m)} km/h`,
+      today: d ? { high: `${Math.round(d.temperature_2m_max[0])}°C`, low: `${Math.round(d.temperature_2m_min[0])}°C`, chance_of_rain: `${d.precipitation_probability_max?.[0] ?? 0}%` } : undefined,
+      source: 'Open-Meteo',
+    };
+    weatherCache.set(key, { at: Date.now(), out });
+    return out;
+  } catch {
+    return { error: 'the weather service did not answer in time' };
+  }
+}
+
+async function runTool(name: string, args: Record<string, unknown>, visitorTz?: string): Promise<{ result: unknown; action?: { act: Act; value: string } }> {
   if (name === 'open') {
     const target = String(args.target || '').toLowerCase();
     if (!OPEN_TARGETS.includes(target)) return { result: { ok: false, error: `unknown target; one of ${OPEN_TARGETS.join(', ')}` } };
     return { result: { ok: true, opened: target }, action: { act: 'open', value: target } };
   }
   if (name === 'get_time') return { result: timeIn(String(args.place || ''), visitorTz) };
+  if (name === 'get_weather') return { result: await weatherIn(String(args.place || '')) };
   if (name === 'set_theme') {
     const mode = String(args.mode || '');
     if (!['day', 'dusk', 'clock'].includes(mode)) return { result: { ok: false, error: 'mode is day, dusk or clock' } };
@@ -404,13 +453,15 @@ export async function converse(apiKey: string, history: Turn[], message: string,
     const calls = parts.filter((p) => p.functionCall);
     if (!calls.length || round >= 4) return emit({ type: 'done', model, rounds: round });
     contents.push({ role: 'model', parts });
-    const responses = calls.map((p) => {
-      const { name, args = {} } = p.functionCall!;
-      emit({ type: 'tool', name, args });
-      const { result, action } = runTool(name, args, visitorTz);
-      if (action) emit({ type: 'action', ...action });
-      return { functionResponse: { name, response: { result } } };
-    });
+    const responses = await Promise.all(
+      calls.map(async (p) => {
+        const { name, args = {} } = p.functionCall!;
+        emit({ type: 'tool', name, args });
+        const { result, action } = await runTool(name, args, visitorTz);
+        if (action) emit({ type: 'action', ...action });
+        return { functionResponse: { name, response: { result } } };
+      }),
+    );
     contents.push({ role: 'user', parts: responses });
     const left = deadline - Date.now();
     if (left < 2500) return emit({ type: 'error', kind: 'timeout', reason: 'no answer in time' });
