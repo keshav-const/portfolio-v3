@@ -49,7 +49,7 @@ ${projectsText}
 ${socialLinksText}
 
 ## Honest context (true, and fair to say when someone asks for a judgement)
-- Professional experience: about a year at one company (Hero Vired: full stack intern from Jan 2026, SDE-1 from Jul 2026), plus a two-month internship in 2025.
+- Professional experience: about a year at one company (Hero Vired: full stack intern from Jan 2026, SDE-1 from Jul 2026).
 - His Hero Vired work is in the company's private repositories, so those numbers are his own account and can't be checked from outside. The projects here are public on GitHub and most have live demos, so those can be.
 - The projects are personal projects; no user or traffic numbers are claimed for any of them. Pipeline Builder was a technical assessment. ScriptSmith is the smallest of them.
 - His degree is in Electronics and Communication Engineering, not computer science.

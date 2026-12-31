@@ -61,17 +61,4 @@ export const experiences: Experience[] = [
       'Integrated the CRM into the referral flow for duplicate checks and lead-state sync.',
     ],
   },
-  {
-    company: 'IPO tracker',
-    position: 'Software Developer Intern',
-    location: 'Internship',
-    startDate: 'Jun 2025',
-    endDate: 'Jul 2025',
-    isCurrent: false,
-    website: '',
-    technologies: [],
-    description: [
-      'Built and deployed a full-stack IPO tracker (React, Express, PostgreSQL) with a JWT-secured admin dashboard, PDF upload and search filters.',
-    ],
-  },
 ];
